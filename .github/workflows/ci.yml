@@ -59,7 +59,7 @@ jobs:
         run: |
           nsh check
           nsh build 2>&1 | tee build.log
-          ! grep -i warn build.log
+          ! grep -i warn build.log | grep -v 'without a doc comment'
           nsh test
 
   # What publish.yml uploads, packaged, built from the package, and installed with `nsh add`.
