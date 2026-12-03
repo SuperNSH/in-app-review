@@ -1,7 +1,6 @@
 import { mount, signal, Text, View } from "nsh";
 import { asInAppReviewError, InAppReview } from "./src";
 
-/** The device's own review flow, through the Rust crate. */
 const review = new InAppReview();
 
 const availability = signal("checking");
@@ -12,11 +11,9 @@ function App() {
     (available) => availability.set(available ? "review flow available" : "no review flow on this platform"),
     (error: unknown) => availability.set(`availability failed ${asInAppReviewError(error).code}`),
   );
-  // The OS decides whether to show anything; the button only asks, and the quota counts the ask.
   const request = () => {
     review.requestReview().then(
       (ran) => {
-        // `true` is "the flow ran to its end", never "the OS showed something".
         message.set(
           ran
             ? "the flow ran to its end; the OS may still have shown nothing"

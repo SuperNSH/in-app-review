@@ -1,5 +1,3 @@
-//! The store listing: each platform's URL rule, the id it requires, and the opener's failure.
-
 use std::{
     future::{Future, ready},
     sync::Arc,
@@ -18,8 +16,6 @@ fn run<F: Future>(future: F) -> F::Output {
         .block_on(future)
 }
 
-/// The platforms the CONTRACT names, one backend per rule: the real bridges sit behind target cfgs
-/// these tests do not all run under, so each rule is restated here and what ships must match it.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Store {
     Apple,
@@ -29,18 +25,14 @@ enum Store {
     Linux,
 }
 
-/// A backend that builds listing URLs by one platform's rule. Android's listing id is the running
-/// app's package; this one stands in with a fixed package.
 struct ListingBackend(Store);
 
-/// The id trimmed; `None` when missing or blank. A blank id would build a URL to nowhere.
 fn non_blank(id: Option<&str>) -> Option<&str> {
     let id = id?.trim();
     (!id.is_empty()).then_some(id)
 }
 
 impl ListingBackend {
-    /// The options carrying `app_store_id`, as a test would spell them.
     fn apple_options() -> StoreListingOptions {
         StoreListingOptions {
             app_store_id: Some("123456789".to_owned()),
@@ -48,7 +40,6 @@ impl ListingBackend {
         }
     }
 
-    /// The options carrying `microsoft_store_id`, as a test would spell them.
     fn windows_options() -> StoreListingOptions {
         StoreListingOptions {
             app_store_id: None,
@@ -59,7 +50,6 @@ impl ListingBackend {
 
 impl Backend for ListingBackend {
     fn is_available(&self) -> BackendFuture<'_, Result<bool, InAppReviewError>> {
-        // Only Apple has a review flow among these; the listing tests never start one.
         Box::pin(ready(Ok::<bool, InAppReviewError>(self.0 == Store::Apple)))
     }
 
@@ -75,7 +65,6 @@ impl Backend for ListingBackend {
             Store::Windows => non_blank(options.microsoft_store_id.as_deref())
                 .map(|id| format!("ms-windows-store://pdp/?ProductId={id}"))
                 .ok_or_else(|| InAppReviewError::new(ErrorKind::InvalidArgument)),
-            // Apple first: one listing wins when both ids are set.
             Store::Web => {
                 if let Some(id) = non_blank(options.app_store_id.as_deref()) {
                     return Ok(format!("https://apps.apple.com/app/id{id}"));
@@ -100,7 +89,6 @@ fn open_store_listing_requires_app_store_id_on_apple() {
         Arc::new(opener.clone()),
     );
     run(async {
-        // Neither id, or the other platform's id alone, names an Apple listing.
         let none = review
             .open_store_listing(&StoreListingOptions::default())
             .await
@@ -172,7 +160,6 @@ fn empty_store_ids_are_invalid_arguments() {
         Arc::new(ListingBackend(Store::Web)),
         Arc::new(opener.clone()),
     );
-    // A blank id is the same as none, whatever whitespace it is blank with.
     let blanks = [
         StoreListingOptions {
             app_store_id: Some("   ".to_owned()),
@@ -195,7 +182,6 @@ fn empty_store_ids_are_invalid_arguments() {
                 assert_eq!(error.code(), "ERR_IN_APP_REVIEW_INVALID_ARGUMENT");
             }
         }
-        // Nothing was ever handed to the opener.
         assert_eq!(opener.last_opened(), None);
     });
 }
@@ -224,7 +210,6 @@ fn store_listing_urls_match_the_platform_stores() {
             Some("ms-windows-store://pdp/?ProductId=9NBLGGH42NBS")
         );
 
-        // The web takes either id, Apple's first when both are set.
         opens(Store::Web)
             .open_store_listing(&ListingBackend::apple_options())
             .await
@@ -242,7 +227,6 @@ fn store_listing_urls_match_the_platform_stores() {
             Some("https://www.microsoft.com/store/productId/9NBLGGH42NBS")
         );
 
-        // Android's listing is the running app's package.
         opens(Store::Android)
             .open_store_listing(&StoreListingOptions::default())
             .await
@@ -252,7 +236,6 @@ fn store_listing_urls_match_the_platform_stores() {
             Some("https://play.google.com/store/apps/details?id=com.example.app")
         );
 
-        // Linux has no store to open: `Err(NotAvailable)`, and the opener stays untouched.
         let refused = opens(Store::Linux)
             .open_store_listing(&StoreListingOptions::default())
             .await
@@ -283,7 +266,6 @@ fn open_store_listing_surfaces_a_backend_error_when_the_opener_fails() {
             Some("https://example.com/store-listing")
         );
 
-        // A URL that cannot be built never reaches the opener.
         fake.set_listing_url(Err(InAppReviewError::new(ErrorKind::InvalidArgument)));
         let refused = review
             .open_store_listing(&StoreListingOptions::default())
@@ -297,8 +279,6 @@ fn open_store_listing_surfaces_a_backend_error_when_the_opener_fails() {
     });
 }
 
-/// The real apple bridge, as TSX reaches it through `NativeInAppReview`: the bridge compiles and
-/// runs on this host, so its rule is checked against the shipped code, not a restatement.
 #[cfg(target_vendor = "apple")]
 #[test]
 fn the_real_apple_bridge_builds_the_listing_url() {
@@ -311,7 +291,6 @@ fn the_real_apple_bridge_builds_the_listing_url() {
         microsoft_store_id: None,
     };
 
-    // No id, or a blank one, never builds a URL.
     let missing = run(NativeInAppReview::open_store_listing(native.clone(), None)).unwrap_err();
     assert_eq!(missing.code(), Some("ERR_IN_APP_REVIEW_INVALID_ARGUMENT"));
     let whitespace = run(NativeInAppReview::open_store_listing(
@@ -324,9 +303,6 @@ fn the_real_apple_bridge_builds_the_listing_url() {
         Some("ERR_IN_APP_REVIEW_INVALID_ARGUMENT")
     );
 
-    // A valid id passes the bridge to opening. No engine runs in a test, so the host opener
-    // panics on entry — that panic, not an `InvalidArgument`, is the proof the URL was built and
-    // the call moved on to opening it.
     let previous = std::panic::take_hook();
     std::panic::set_hook(Box::new(|_| {}));
     let reached_opener = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {

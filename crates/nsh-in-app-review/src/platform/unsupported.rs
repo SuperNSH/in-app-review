@@ -1,5 +1,3 @@
-//! A target with no review backend: nothing is available, no flow starts, no store listing exists.
-
 use std::future::ready;
 
 use crate::{
@@ -8,7 +6,6 @@ use crate::{
     options::StoreListingOptions,
 };
 
-/// The backend of a target with none: every call says so with `Err(NotAvailable)`.
 pub(crate) struct UnsupportedBackend;
 
 impl Backend for UnsupportedBackend {

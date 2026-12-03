@@ -1,6 +1,3 @@
-//! The client-side quota: three requests per rolling 365 days, checked before the OS is touched,
-//! and spent only by a hand-over that started a flow.
-
 use std::{
     future::Future,
     sync::{
@@ -15,10 +12,8 @@ use nsh_in_app_review::{
     MemoryQuotaTracker, QuotaTracker, ReviewDone, StoreListingOptions,
 };
 
-/// The window the quota rolls over: 365 days of seconds.
 const WINDOW: i64 = 365 * 24 * 3600;
 
-/// Seconds since the unix epoch, as the service counts when it asks the tracker.
 fn unix_now() -> i64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -26,8 +21,6 @@ fn unix_now() -> i64 {
         .as_secs() as i64
 }
 
-/// Runs `future` on a LocalSet: the backend's futures borrow their backend and are not `Send`,
-/// so a call that waits for its prompt runs as a local task.
 fn run<F: Future>(future: F) -> F::Output {
     let local = tokio::task::LocalSet::new();
     tokio::runtime::Builder::new_current_thread()
@@ -37,7 +30,6 @@ fn run<F: Future>(future: F) -> F::Output {
         .block_on(local.run_until(future))
 }
 
-/// Yields until `ready` holds, so a spawned call has reached its prompt.
 async fn settle(ready: impl Fn() -> bool) {
     for _ in 0..1000 {
         if ready() {
@@ -48,7 +40,6 @@ async fn settle(ready: impl Fn() -> bool) {
     panic!("the prompt never started");
 }
 
-/// Starts a review on its own local task, and waits until its prompt is up.
 async fn started(
     review: &InAppReview,
     fake: &FakeBackend,
@@ -59,7 +50,6 @@ async fn started(
     handle
 }
 
-/// A fake that counts availability reads, so a test sees whether the OS was asked at all.
 struct CountingBackend {
     fake: FakeBackend,
     availability_reads: Arc<AtomicUsize>,
@@ -86,7 +76,6 @@ impl Backend for CountingBackend {
 
 #[test]
 fn quota_allows_three_requests_per_365_days() {
-    // The tracker itself: three timestamps inside one window fill it, whenever they fall.
     let tracker = MemoryQuotaTracker::new();
     let now = 1_700_000_000;
     for day in 0..3 {
@@ -95,7 +84,6 @@ fn quota_allows_three_requests_per_365_days() {
     }
     assert!(!tracker.can_request(now + 100));
 
-    // And through the service: three flows run, one per request.
     let fake = FakeBackend::new();
     let review = InAppReview::new(Arc::new(fake.clone()), Arc::new(FakeOpener::new()));
     run(async {
@@ -118,8 +106,6 @@ fn quota_suppresses_the_fourth_request() {
             fake.finish_prompt(Ok(true));
             assert_eq!(call.await.unwrap(), Ok(true));
         }
-        // The fourth inside the window is suppressed with `Ok(false)`, and the OS is never
-        // touched: no flow starts.
         assert_eq!(review.request_review().await, Ok(false));
         assert_eq!(fake.prompts_started(), 3);
     });
@@ -127,7 +113,6 @@ fn quota_suppresses_the_fourth_request() {
 
 #[test]
 fn quota_frees_a_slot_after_365_days() {
-    // The tracker itself: a full window admits again once a record is strictly older than it.
     let tracker = MemoryQuotaTracker::new();
     let now = 1_700_000_000;
     tracker.record(now - 100);
@@ -142,7 +127,6 @@ fn quota_frees_a_slot_after_365_days() {
     tracker.record(later);
     assert!(!tracker.can_request(later + 1));
 
-    // Through the service: records older than the window no longer count against a request.
     let fake = FakeBackend::new();
     let service_quota = Arc::new(MemoryQuotaTracker::new());
     let at = unix_now();
@@ -203,14 +187,11 @@ fn a_failed_hand_over_consumes_no_quota() {
         quota.clone(),
     );
     run(async {
-        // The hand-over fails before any flow starts: the call errs, and the attempt leaves no
-        // record behind.
         fake.fail_next_prompt(InAppReviewError::new(ErrorKind::Backend));
         let error = review.request_review().await.unwrap_err();
         assert_eq!(error.code(), "ERR_IN_APP_REVIEW_BACKEND");
         assert_eq!(fake.prompts_started(), 0);
 
-        // The two seeded records plus this one fill the window: the failure consumed nothing.
         let call = started(&review, &fake).await;
         fake.finish_prompt(Ok(true));
         assert_eq!(call.await.unwrap(), Ok(true));

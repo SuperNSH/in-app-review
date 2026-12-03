@@ -1,6 +1,3 @@
-//! `request_review` through the fakes: the hand-over answer, one flow at a time, cancellation,
-//! platforms with nothing to ask, and the exactly-once rule.
-
 use std::{
     future::{Future, ready},
     sync::Arc,
@@ -11,8 +8,6 @@ use nsh_in_app_review::{
     MemoryQuotaTracker, ReviewDone, StoreListingOptions,
 };
 
-/// Runs `future` on a LocalSet: the backend's futures borrow their backend and are not `Send`,
-/// so a call that waits for its prompt runs as a local task.
 fn run<F: Future>(future: F) -> F::Output {
     let local = tokio::task::LocalSet::new();
     tokio::runtime::Builder::new_current_thread()
@@ -22,7 +17,6 @@ fn run<F: Future>(future: F) -> F::Output {
         .block_on(local.run_until(future))
 }
 
-/// Yields until `ready` holds, so a spawned call has reached its prompt.
 async fn settle(ready: impl Fn() -> bool) {
     for _ in 0..1000 {
         if ready() {
@@ -33,7 +27,6 @@ async fn settle(ready: impl Fn() -> bool) {
     panic!("the prompt never started");
 }
 
-/// Starts a review on its own local task, and waits until its prompt is up.
 async fn started(
     review: &InAppReview,
     fake: &FakeBackend,
@@ -44,7 +37,6 @@ async fn started(
     handle
 }
 
-/// An Apple-shaped backend: StoreKit has no callback, so the flow ends with the hand-over itself.
 struct HandOverBackend;
 
 impl Backend for HandOverBackend {
@@ -65,8 +57,6 @@ impl Backend for HandOverBackend {
     }
 }
 
-/// A target with no review flow and no store, the shape of the crate's own unsupported and Linux
-/// backends: every call says so with `Err(NotAvailable)`.
 struct NoStoreBackend;
 
 impl Backend for NoStoreBackend {
@@ -92,12 +82,9 @@ fn request_review_has_no_signal_that_the_prompt_showed() {
     let fake = FakeBackend::new();
     let waited = InAppReview::new(Arc::new(fake.clone()), Arc::new(FakeOpener::new()));
     run(async {
-        // The answer fires at hand-over, before anything could show: the `true` is all the API
-        // says, and it says nothing about a prompt appearing.
         assert_eq!(handed.request_review().await, Ok(true));
         assert_eq!(handed.is_available().await, Ok(true));
 
-        // A flow the system answers ends in the same `true`: no "shown" bit exists anywhere.
         let call = started(&waited, &fake).await;
         fake.finish_prompt(Ok(true));
         assert_eq!(call.await.unwrap(), Ok(true));
@@ -129,7 +116,6 @@ fn cancelled_flow_resolves_once_with_cancelled() {
         let error = call.await.unwrap().unwrap_err();
         assert_eq!(error.kind(), ErrorKind::Cancelled);
         assert_eq!(error.code(), "ERR_IN_APP_REVIEW_CANCELLED");
-        // The flow answered once; a second answer has no call left to resolve.
         assert!(!fake.finish_prompt(Err(InAppReviewError::new(ErrorKind::Cancelled))));
 
         let next = started(&review, &fake).await;
@@ -154,7 +140,6 @@ fn unsupported_platforms_report_not_available() {
         assert_eq!(listing.kind(), ErrorKind::NotAvailable);
         assert_eq!(opener.last_opened(), None);
 
-        // A platform whose flow exists but answers unavailable says the same, with no prompt.
         let fake = FakeBackend::new();
         fake.set_available(Ok(false));
         let unavailable = InAppReview::new(Arc::new(fake.clone()), Arc::new(FakeOpener::new()));
@@ -173,7 +158,6 @@ fn every_call_resolves_exactly_once() {
         Arc::new(MemoryQuotaTracker::new()),
     );
     run(async {
-        // A success: one answer resolves the call once; a second answer has nothing to resolve.
         let first = started(&review, &fake).await;
         let refused = review.request_review().await.unwrap_err();
         assert_eq!(refused.code(), "ERR_IN_APP_REVIEW_IN_PROGRESS");
@@ -181,7 +165,6 @@ fn every_call_resolves_exactly_once() {
         assert_eq!(first.await.unwrap(), Ok(true));
         assert!(!fake.finish_prompt(Ok(false)));
 
-        // A coded error: resolved once, and the gate frees for the next call.
         let failed = started(&review, &fake).await;
         assert!(fake.finish_prompt(Err(InAppReviewError::new(ErrorKind::Backend))));
         assert_eq!(
@@ -189,7 +172,6 @@ fn every_call_resolves_exactly_once() {
             "ERR_IN_APP_REVIEW_BACKEND"
         );
 
-        // A cancel: resolved once with its code.
         let cancelled = started(&review, &fake).await;
         assert!(fake.finish_prompt(Err(InAppReviewError::new(ErrorKind::Cancelled))));
         assert_eq!(
@@ -197,7 +179,6 @@ fn every_call_resolves_exactly_once() {
             "ERR_IN_APP_REVIEW_CANCELLED"
         );
 
-        // The three flows above spent the quota: the suppressed call resolves once, with `false`.
         assert_eq!(review.request_review().await, Ok(false));
         assert_eq!(fake.prompts_started(), 3);
     });
@@ -209,12 +190,10 @@ fn a_dropped_awaiter_still_settles_and_frees_the_gate() {
     let review = InAppReview::new(Arc::new(fake.clone()), Arc::new(FakeOpener::new()));
     run(async {
         let call = started(&review, &fake).await;
-        // The caller goes away after the hand-over; the system's answer still ends the flow.
         call.abort();
         let _ = call.await;
         assert!(fake.finish_prompt(Ok(true)));
 
-        // The answer freed the gate, so the next call runs instead of waiting forever.
         let next = started(&review, &fake).await;
         assert_eq!(fake.prompts_started(), 2);
         fake.finish_prompt(Ok(true));
