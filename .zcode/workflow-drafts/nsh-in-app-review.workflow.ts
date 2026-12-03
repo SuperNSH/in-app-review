@@ -1,51 +1,34 @@
-// Build nsh-in-app-review: a Rust crate and a TypeScript package mirroring SuperNSH/biometrics,
-// with the in_app_review (Flutter) and react-native-in-app-review (RN) API surfaces.
-// Every area runs its own chain — implement, then up to 3 audit rounds (gate + review + fix),
-// converging when a round comes back clean. No commits, no pushes, no emulators.
-
 const AUDIT_ROUNDS = 3;
 const GATE_FAST = 120_000;
 const GATE_CARGO = 900_000;
 const GATE_NSH = 1_200_000;
 
 const MODELS = {
-  // The user asked for GLM-5.3 Max on every area: every implementer and checker is pinned pro.
   pro: model("account:zai-individual-coding-plan/GLM-5.3$high"),
 };
 
 type Subagent = ReturnType<typeof agent>;
 
 interface Finding {
-  /** Workspace-relative path the problem is in, or "(gate)" for a command failure. */
   path: string;
-  /** One sentence: what is wrong. Gate findings carry the failing output. */
   problem: string;
-  /** How much it matters. Reserve "high" for a broken build or a wrong behavior. */
   severity: "low" | "medium" | "high";
 }
 
 interface AuditVerdict {
-  /** Only actionable findings: wrong, missing, or contradicting the contract. Empty when clean. */
   findings: Finding[];
-  /** A cross-target compile a local toolchain could not run, with the command that failed. */
   environmentBlocked?: string;
 }
 
 interface ImplementOutcome {
-  /** True when every file the ask names was written. */
   done: boolean;
-  /** What was implemented, one or two sentences. */
   summary: string;
-  /** Anything the ask required that could not be done, with the reason. */
   blockers?: string[];
 }
 
 interface FixOutcome {
-  /** True when every finding was addressed. */
   done: boolean;
-  /** What was changed, one sentence. */
   summary: string;
-  /** Findings that could not be fixed, with the reason. */
   blockers?: string[];
 }
 
@@ -53,21 +36,16 @@ interface AreaResult {
   name: string;
   status: "done" | "failed" | "blocked";
   summary: string;
-  /** Whether the audit loop reached a clean round inside the cap. */
   converged?: boolean;
   rounds?: number;
   notes?: string[];
 }
 
 interface WorkflowReport {
-  /** What was built, what failed, what did not converge. */
   conclusion: string;
   areas: AreaResult[];
-  /** What the run checked and how: the commands it ran, the files it covered. */
   verified: string[];
-  /** What the run did not look at or could not check, and why. */
   notCovered: string[];
-  /** Pin notes, honest caveats, and anything the coordinator must know. */
   notes: string[];
 }
 
@@ -79,10 +57,6 @@ function gateFinding(name: string, r: { exitCode: number; stdout: string; stderr
     severity: "high",
   };
 }
-
-// ─────────────────────────────────────────────────────────────────────────────
-// Shared API contract — the same text every implementer and checker reads.
-// ─────────────────────────────────────────────────────────────────────────────
 
 const CONTRACT = `
 CONTRACT (nsh-in-app-review 0.1.0 — the plan is fixed; implement it, do not redesign it)
@@ -245,12 +219,6 @@ function auditSystem(role: string): string {
   );
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// The audit loop: check (deterministic gates + a read-only auditor), fix if
-// findings, repeat — until a round is clean or the cap of 3 is exhausted, then
-// one final verification decides "converged" honestly.
-// ─────────────────────────────────────────────────────────────────────────────
-
 async function auditLoop(
   area: string,
   implementer: Subagent,
@@ -334,11 +302,6 @@ function auditedArea(
   })();
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// Scoped gates per area. Every world.run command is a literal; variable parts
-// live in the args array.
-// ─────────────────────────────────────────────────────────────────────────────
-
 async function checkNothing(): Promise<Finding[]> {
   return [];
 }
@@ -389,8 +352,6 @@ async function checkNshTests(): Promise<Finding[]> {
   return findings;
 }
 
-// A cross-target compile check for one bridge. The outcome feeds the auditor as
-// gate evidence; a toolchain-setup failure is an environment limit, not a finding.
 async function targetCheck(target: string, note: string): Promise<Finding[]> {
   const check = await world.run(
     "cargo",
@@ -422,10 +383,6 @@ async function checkBridge(target: string | null, note: string): Promise<Finding
   if (target !== null) findings.push(...(await targetCheck(target, note)));
   return findings;
 }
-
-// ─────────────────────────────────────────────────────────────────────────────
-// Per-area implement asks. Each carries its complete predetermined plan.
-// ─────────────────────────────────────────────────────────────────────────────
 
 const GOALS_ASK = `
 Implement the "goals-docs" area. Write docs/goals.md (the only file you own), from AGENTS.md,
@@ -646,12 +603,6 @@ ${EDGE_CASES}
 Report done with a one-sentence summary when both suites pass.
 `;
 
-// ─────────────────────────────────────────────────────────────────────────────
-// Chains. The core area spawns its dependents (the five bridges, then the TS
-// package, then the tests) the moment its own implement lands — no global
-// barrier; the core audit loop runs concurrently with all of them.
-// ─────────────────────────────────────────────────────────────────────────────
-
 async function bridgeChain(name: string, platform: string, body: string, target: string | null, note: string): Promise<AreaResult> {
   return auditedArea(
     name,
@@ -713,10 +664,6 @@ async function coreAndDependents(): Promise<AreaResult[]> {
   const [auditResult, bridgeResults, tsResults] = await Promise.all([coreAudit, bridges, tsAndTests]);
   return [auditResult, ...bridgeResults, ...tsResults];
 }
-
-// ─────────────────────────────────────────────────────────────────────────────
-// The run.
-// ─────────────────────────────────────────────────────────────────────────────
 
 artifact.board("areas", {
   title: "nsh-in-app-review areas and phases",
