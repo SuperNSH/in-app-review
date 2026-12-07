@@ -6,7 +6,7 @@ What 0.1.0 must do, what "done" means, and the edge cases the tests must cover. 
 
 - Request the native in-app review prompt where the OS has one: Apple (iOS and macOS) through StoreKit's `SKStoreReviewController` (`objc2-store-kit`), Android through Google Play's In-App Review API over JNI (`jni` + `ndk-context`, following the JNI pattern of the nsh-biometrics bridge). Apple's API has no completion callback, so its flow answers `Ok(true)` as soon as the request is handed to the OS; Android answers `Ok(true)` when `launchReviewFlow`'s task completes — the task finishes the same way whether the user completed or dismissed the flow, so it carries no completed-vs-dismissed signal — and a coded error when the task fails.
 - Store fallback through the NSH host's `openUrl` (nsh-core's ambient `open_url`, behind the `UrlOpener` trait) on desktop, web, and anywhere without a native prompt. Windows opens the Microsoft Store, web opens a store page, Linux has no store to open and says so with `Err(NotAvailable)`. Embeddings provide the host opener; tests provide a fake.
-- One Rust crate, `crates/nsh-in-app-review`, and one TypeScript package, `packages/nsh-in-app-review`, laid out like `nsh-biometrics`: `src/{lib,error,backend,review,quota,fake}.rs`, `src/platform/{mod,unsupported,apple,android,windows,linux,web}.rs`, Rust tests in `crates/nsh-in-app-review/tests/`, TS source and tests under `packages/nsh-in-app-review/`.
+- One Rust crate at the repository root and one TypeScript module in `tsx/`, laid out like `nsh-biometrics`: `src/{lib,error,backend,review,quota,fake}.rs`, `src/platform/{mod,unsupported,apple,android,windows,linux,web}.rs`, Rust tests in `tests/`, TS source in `tsx/` and tests under `examples/tsx-app/tests/`.
 - The same API names and the same behavior in both languages: `is_available()` / `isAvailable()`, `request_review()` / `requestReview()`, `open_store_listing(&StoreListingOptions)` / `openStoreListing(options)` with `app_store_id` / `appStoreId` and `microsoft_store_id` / `microsoftStoreId`.
 - The service adds the rules the OS APIs lack, identically in Rust and TS: one flow at a time (a second `request_review` while one runs is `Err(InProgress)`); a client-side quota of at most 3 requests per rolling 365 days (`MemoryQuotaTracker`, overridable with `InAppReview::with_quota`) that answers `Ok(false)` and touches no OS API once exhausted — quota suppression is the only `Ok(false)`, since neither StoreKit nor the Play task reports dismissal; and `Ok(true)` meaning the flow was handed over and, where the backend has a task to await, it completed with no error signal — never a claim that the OS showed anything.
 - The API shape follows the references: Flutter's `in_app_review` (`isAvailable`, `requestReview`, `openStoreListing` with the two store ids) and React Native's `RequestInAppReview()` boolean promise; ours returns coded errors instead of throwing, and guards overlapping calls where RN does not.
@@ -15,12 +15,12 @@ What 0.1.0 must do, what "done" means, and the edge cases the tests must cover. 
 
 CI is the only place anything compiles or runs (AGENTS.md). Done means all of this passes on `master`:
 
-- `cargo fmt --all -- --check` passes on the workspace.
-- `cargo clippy --all-targets -- -D warnings` passes on the workspace.
-- `cargo test --all-targets` passes on the workspace.
-- The TypeScript package typechecks and tests pass: `nsh check` and `nsh test` in `packages/nsh-in-app-review`.
+- `cargo fmt --all -- --check` passes on the root crate and `examples/rust-app`.
+- `cargo clippy -p nsh-in-app-review --all-targets --all-features -- -D warnings` passes, and the same for `examples/rust-app`.
+- `cargo test -p nsh-in-app-review --all-features --no-fail-fast` passes, and the same for `examples/rust-app`.
+- The TypeScript module typechecks and tests pass: `nsh check`, `nsh build` and `nsh test` in `examples/tsx-app`.
 - `.github/workflows/ci.yml` runs both sides — the Rust gates and the TypeScript `nsh check` / `nsh test` job.
-- Every behavior in section 4 has a test in BOTH languages: a Rust fn in `crates/nsh-in-app-review/tests/` and a TS `test()` whose title is the same sentence in words in `packages/nsh-in-app-review/tests/`. A test counts only after it has been seen to fail once (AGENTS.md).
+- Every behavior in section 4 has a test in BOTH languages: a Rust fn in `tests/` and a TS `test()` whose title is the same sentence in words in `examples/tsx-app/tests/`. A test counts only after it has been seen to fail once (AGENTS.md).
 - Every call resolves exactly once: a success, a coded error, or a cancel. No panics, no unwrapping remote data, no unbounded waits.
 - Status claims in README and docs stay honest: a claim with no passing CI run is marked unverified. This document states goals, not status.
 
@@ -40,7 +40,7 @@ Every kind also has a one-sentence `message()` saying what to do about it.
 
 ## 4. Edge cases
 
-Each case below is a named test pair: the Rust fn lives in `crates/nsh-in-app-review/tests/`, and the TypeScript `test()` title in `packages/nsh-in-app-review/tests/` is the same sentence in words.
+Each case below is a named test pair: the Rust fn lives in `tests/`, and the TypeScript `test()` title in `examples/tsx-app/tests/` is the same sentence in words.
 
 | ID | Case | Rust test | TypeScript test |
 |---|---|---|---|

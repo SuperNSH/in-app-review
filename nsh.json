@@ -1,5 +1,5 @@
 {
-  "nsh": ">=0.8.0",
+  "nsh": ">=0.8.1",
   "exports": {
     "nsh-in-app-review": "tsx/index.ts",
     "nsh-in-app-review/rust": "tsx/rust.ts",

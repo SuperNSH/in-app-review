@@ -5,7 +5,7 @@ import {
   memoryQuotaTracker,
   type MemoryQuotaTracker,
   type ReviewBackend,
-} from "../src";
+} from "nsh-in-app-review";
 
 const WINDOW = 365 * 24 * 3600;
 

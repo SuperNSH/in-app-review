@@ -5,7 +5,7 @@ import {
   inAppReviewError,
   memoryBackend,
   type InAppReviewErrorCode,
-} from "../src";
+} from "nsh-in-app-review";
 
 const RUST_CODES: string[] = [
   "ERR_IN_APP_REVIEW_NOT_AVAILABLE",

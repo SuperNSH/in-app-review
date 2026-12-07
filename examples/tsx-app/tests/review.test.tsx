@@ -1,5 +1,5 @@
 import { expect, test } from "nsh/test";
-import { InAppReview, fakeOpener, inAppReviewError, memoryBackend, type ReviewBackend } from "../src";
+import { InAppReview, fakeOpener, inAppReviewError, memoryBackend, type ReviewBackend } from "nsh-in-app-review";
 
 async function until(ready: () => boolean): Promise<void> {
   for (let turn = 0; turn < 100 && !ready(); turn += 1) await Promise.resolve();

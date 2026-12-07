@@ -1,8 +1,16 @@
 # nsh-in-app-review
 
-Request the native in-app review prompt on iOS and Android, with a store fallback.
+Request the native in-app review prompt on iOS, macOS and Android, with a store-listing fallback, for [Native Shell](https://nsh.dev) apps in Rust and in TSX. The surface follows Flutter's [`in_app_review`](https://pub.dev/packages/in_app_review) and React Native's [`react-native-in-app-review`](https://github.com/MinaSamir11/react-native-in-app-review).
 
-Part of the Native Shell (NSH) capability set. Same layout as the other SuperNSH repos: a Rust crate, a TypeScript package, docs in `docs/`, CI on GitHub Actions, and a web status page on GitHub Pages at https://supernsh.github.io/in-app-review/.
+What it does:
+
+- Asks the platform whether an OS review flow exists here.
+- Requests the flow, one at a time, with a client-side quota of three requests per rolling 365 days.
+- Builds and opens the platform store listing through the embedding's URL opener where the OS has no prompt.
+- Reports failures with stable codes such as `ERR_IN_APP_REVIEW_NOT_AVAILABLE` or `ERR_IN_APP_REVIEW_IN_PROGRESS`.
+- Answers `true` only for "handed over, no error" — never for "the OS showed the prompt". StoreKit has no callback, and Android's Play task finishes the same way whether the user completed or dismissed it.
+
+`docs/parity.md` lists each reference API and what it does here. `docs/decisions.md` says why each choice was made.
 
 ## Install
 
@@ -12,45 +20,138 @@ In the app's directory:
 nsh add nsh-in-app-review
 ```
 
-Needs NSH 0.8.0 or later. In a Rust app, `cargo add nsh-in-app-review` pulls in nsh-core 0.8.
+Needs NSH 0.8.1 or later.
 
-TSX code imports from `nsh-in-app-review`.
+The TSX imports are `nsh-in-app-review`, `nsh-in-app-review/rust` and `nsh-in-app-review/memory`.
 
-## Status
+## Try the demo
 
-**Implemented and verified by CI on `master`.** The Rust crate in `crates/nsh-in-app-review` has the `InAppReview` service (one-flow gate, client-side quota of three requests per rolling 365 days, five coded error kinds), the `Backend` and `UrlOpener` traits with `FakeBackend`/`FakeOpener`, the `NativeInAppReview` class, and the platform bridges (Apple StoreKit, Android Play Review over JNI, Windows/Linux/web store fallbacks). The TypeScript package in `packages/nsh-in-app-review` mirrors the API and behavior. Every edge case E1-E12 in [docs/goals.md](docs/goals.md) has a test in both languages.
+The demo in `examples/demo` shows the OS review flow on this device and the same API over a scripted in-memory backend, so the whole flow stays visible on every platform. Open it on the web at https://supernsh.github.io/in-app-review/, or download a build of the latest `master`:
 
-Verification: CI run https://github.com/SuperNSH/in-app-review/actions/runs/44400940982 passed all jobs: `rust` (fmt, clippy, `cargo test --all-targets`), `typescript` (`nsh check`, `nsh build` with no warnings, `nsh test`), and the cross-checks for `aarch64-apple-ios`, `aarch64-linux-android` and `wasm32-unknown-unknown`. The quota and in-progress tests were seen to fail once: run https://github.com/SuperNSH/in-app-review/actions/runs/44382186530 (commit 0f99e50, limit 4, doubled window, in-progress code changed) failed 7 TypeScript tests and did not pass the Rust job; the revert is green.
+| Platform | Download |
+|---|---|
+| macOS (Apple silicon) | [in-app-review-demo-macos-arm64.zip](https://github.com/SuperNSH/in-app-review/releases/latest/download/in-app-review-demo-macos-arm64.zip) |
+| macOS (Intel) | [in-app-review-demo-macos-x86_64.zip](https://github.com/SuperNSH/in-app-review/releases/latest/download/in-app-review-demo-macos-x86_64.zip) |
+| Linux x86_64 | [in-app-review-demo-linux-x86_64.tar.gz](https://github.com/SuperNSH/in-app-review/releases/latest/download/in-app-review-demo-linux-x86_64.tar.gz) |
+| Linux arm64 | [in-app-review-demo-linux-arm64.tar.gz](https://github.com/SuperNSH/in-app-review/releases/latest/download/in-app-review-demo-linux-arm64.tar.gz) |
+| Windows x86_64 | [in-app-review-demo-windows-x86_64.zip](https://github.com/SuperNSH/in-app-review/releases/latest/download/in-app-review-demo-windows-x86_64.zip) |
+| Windows arm64 | [in-app-review-demo-windows-arm64.zip](https://github.com/SuperNSH/in-app-review/releases/latest/download/in-app-review-demo-windows-arm64.zip) |
+| iOS simulator | [in-app-review-demo-ios-simulator.zip](https://github.com/SuperNSH/in-app-review/releases/latest/download/in-app-review-demo-ios-simulator.zip) |
+| Android (arm64) | [in-app-review-demo-android.apk](https://github.com/SuperNSH/in-app-review/releases/latest/download/in-app-review-demo-android.apk) |
+| Web (static site) | [in-app-review-demo-web.tar.gz](https://github.com/SuperNSH/in-app-review/releases/latest/download/in-app-review-demo-web.tar.gz) |
+
+- **macOS:** the app is signed ad hoc, not notarized, and needs macOS 14 or later. Clear the browser quarantine before opening it: `xattr -dr com.apple.quarantine <the unzipped .app>`.
+- **iOS simulator:** an arm64 simulator build, so it needs Xcode with an iOS simulator runtime on an Apple silicon Mac. Unzip and install it on a booted simulator with `xcrun simctl install booted <the unzipped .app>`, or drag the `.app` onto the simulator window.
+
+## Install and use it in Rust
+
+Add the crate to `Cargo.toml`:
+
+```toml
+[dependencies]
+nsh-in-app-review = "0.1"
+```
+
+The service takes a `Backend` and a `UrlOpener` from the embedding. The NSH native module wires the platform backend and the host opener; a plain Rust embedding supplies its own.
+
+```rust
+use nsh_in_app_review::{InAppReview, StoreListingOptions};
+
+async fn ask(review: &InAppReview) -> Result<bool, nsh_in_app_review::InAppReviewError> {
+    if !review.is_available().await? {
+        return Ok(false);
+    }
+    review.request_review().await
+}
+
+async fn open(review: &InAppReview, app_store_id: &str) -> Result<(), nsh_in_app_review::InAppReviewError> {
+    let options = StoreListingOptions {
+        app_store_id: Some(app_store_id.to_owned()),
+        ..StoreListingOptions::default()
+    };
+    review.open_store_listing(&options).await
+}
+```
+
+Match on `error.code()` for the five cases an app handles. `FakeBackend` and `FakeOpener` are the test doubles; `MemoryQuotaTracker` is the default quota. `InAppReview::with_quota` replaces it.
+
+## Install and use it in TSX
+
+After `nsh add nsh-in-app-review`, import as below. From a local checkout instead, add a path dependency in the app's `nsh.json`:
+
+```json
+{
+  "name": "My app",
+  "id": "com.example.app",
+  "version": "0.1.0",
+  "build": 1,
+  "entry": "App.tsx",
+  "dependencies": {
+    "nsh-in-app-review": { "path": "path/to/in-app-review" }
+  }
+}
+```
+
+```tsx
+import { InAppReview, asInAppReviewError } from "nsh-in-app-review";
+
+const review = new InAppReview();
+
+review.requestReview().then(
+  (handedOver) => console.log(handedOver ? "handed to the OS" : "the quota refused"),
+  (error: unknown) => console.log(asInAppReviewError(error).code),
+);
+```
+
+The default TSX backend is the platform review flow. For a store listing, pass a backend that implements `storeListingUrl` and an opener; `memoryBackend()` and `fakeOpener()` from `nsh-in-app-review/memory` do both for tests and demos.
+
+`examples/demo` shows both paths. `examples/tsx-app` holds the TSX example and `nsh test` suite, and `examples/rust-app` holds the Rust example and headless test.
+
+## Platforms
+
+| Platform | Review prompt | Store listing |
+|---|---|---|
+| iOS, macOS | StoreKit `SKStoreReviewController` through `objc2-store-kit` | `itms-apps://` listing through the embedding's opener; needs `app_store_id` |
+| Android | Google Play In-App Review over JNI; the app must bundle `com.google.android.play:review` | Play listing; needs the package id |
+| Windows | none; `is_available` is false | Microsoft Store listing through the embedding's opener; needs `microsoft_store_id` |
+| Linux | none; `is_available` is false | none; `ERR_IN_APP_REVIEW_NOT_AVAILABLE` |
+| Web | none; `is_available` is false | Apple or Microsoft store page through the embedding's opener |
 
 Limits:
 
-- The bridges have never run on a device or emulator. AGENTS.md forbids that here and CI only compiles them (clippy cross-check). Blocked: needs real hardware or store accounts.
-- Store URL formats are tested through fakes on Linux in CI. `the_real_apple_bridge_builds_the_listing_url` runs only on Apple hosts, and CI has no Apple test job (the iOS job is a clippy cross-check), so the real Apple, Windows and Android bridges are compile-checked only.
-- The app must bundle `com.google.android.play:review` for the Android bridge.
-- Do not call `request_review` from a button the user expects to do something: the OS may show nothing, and `Ok(true)` only means the request was handed over.
-
-What 0.1.0 must do is in [docs/goals.md](docs/goals.md); per-API status against the two references is in [docs/parity.md](docs/parity.md).
-
-## Approach
-
-Native prompt on Apple platforms through StoreKit, on Android through the Play In-App Review API over JNI. Windows and web open the store listing through the host's `openUrl` instead; Linux has no store to open and answers `NotAvailable`.
+- **The prompt may show nothing.** The OS decides. `requestReview` resolving `true` means the request was handed over, not that a prompt appeared.
+- **One flow at a time.** A second call while one runs rejects `ERR_IN_APP_REVIEW_IN_PROGRESS`.
+- **The quota is client-side.** Three requests per rolling 365 days; the fourth answers `false` without touching the OS. Android's own quota is enforced server-side and is invisible to the app.
+- **The native bridges are compile-checked, not run, in CI.** No runner has a device, emulator or store account. [docs/parity.md](docs/parity.md) tracks the evidence.
 
 ## Layout
 
-- `crates/nsh-in-app-review/`: the Rust crate — service, quota, errors, traits, fakes, bridges.
-- `packages/nsh-in-app-review/`: the TypeScript mirror, same API and behavior, own tests.
-- `docs/`: `goals.md` (the plan for 0.1.0), `parity.md` (feature status), `decisions.md`, `brief.md` (the research).
-- `.github/workflows/`: `ci.yml` (rust, typescript, cross-check matrix) and `pages.yml` (publishes the site).
-- `site/`: static status page, published to GitHub Pages.
-- `AGENTS.md`, `LICENSE`: the repo's hard rules; MIT.
-- `.refs/`: git-ignored reference checkout the docs cite.
+- `src/`: the Rust crate and native module — service, quota, errors, traits, fakes, and the platform bridges under `src/platform/`.
+- `tsx/`: the TypeScript module (`index.ts`, `review.ts`, `errors.ts`, `options.ts`, `quota.ts`, `backend.ts`, `rust.ts`, `memory.ts`).
+- `tests/`: Rust integration tests.
+- `examples/demo/`: NSH demo app packaged for all nine targets.
+- `examples/tsx-app/`: TSX example and pure `nsh test` suite.
+- `examples/rust-app/`: Rust example and `nsh_testing::Headless` test.
+- `docs/`: `brief.md`, `goals.md`, `decisions.md`, `parity.md`.
 
-## Checks
+## What CI does, and what it does not
 
-Every compile and test runs in GitHub Actions — fmt, clippy and tests for Rust; `nsh check` and `nsh test` for TypeScript; cross-checks for iOS, Android and wasm. Nothing is built on a developer machine.
+CI runs on every push to `master` and on pull requests:
 
-## Licence
+- **Format**: `cargo fmt --all -- --check` for the root crate and `examples/rust-app`.
+- **Rust** on Linux, macOS and Windows: Clippy with `-D warnings` over all targets and the test suite for `nsh-in-app-review` and `examples/rust-app`.
+- **Package**: `scripts/publish-crates.sh verify` and `scripts/check-nsh-add.sh`, which installs the packaged `.crate` into a fresh TSX app with `nsh add --path` and checks all three exports.
+- **Cross-check** for iOS, the iOS simulator, Android and wasm: Clippy for each target, which compiles each platform's code.
+- **TypeScript**: `nsh check`, `nsh build` with no warnings, and `nsh test` in `examples/tsx-app`, plus `nsh check` in `examples/demo`.
+- **Demo**, on `master` only (or manual dispatch with `demo: true`): `examples/demo` is packaged for macOS, Linux and Windows (x86_64 and arm64), the iOS simulator, Android and web, and the `latest` release is replaced with those nine builds.
+- **Pages**, on `master` only: the demo's web build is deployed to GitHub Pages at https://supernsh.github.io/in-app-review/.
 
-MIT. See [LICENSE](LICENSE).
+CI does **not** run the App Store, Play or store-listing bridges on a device or emulator. It compiles them for their targets. No claim here says a prompt was seen.
 
-Repository: https://github.com/SuperNSH/in-app-review
+## Development
+
+Nothing builds on a developer's machine. Compile, test and package in CI, and read the results with `gh run`. `cargo fmt` is the only local command the repo expects.
+
+## License
+
+MIT, as in [LICENSE](LICENSE).

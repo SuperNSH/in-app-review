@@ -1,0 +1,8 @@
+{
+  "name": "nsh-in-app-review rust",
+  "id": "dev.supernsh.inappreview.rust",
+  "version": "0.1.0",
+  "build": 1,
+  "rust": ".",
+  "root": "App"
+}

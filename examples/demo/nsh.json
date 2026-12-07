@@ -1,0 +1,11 @@
+{
+  "name": "In-app review demo",
+  "id": "dev.supernsh.inappreview.demo",
+  "version": "0.1.0",
+  "build": 1,
+  "entry": "App.tsx",
+  "capabilities": {},
+  "dependencies": {
+    "nsh-in-app-review": { "path": "../.." }
+  }
+}

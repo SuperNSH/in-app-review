@@ -6,7 +6,7 @@ import {
   memoryBackend,
   type ReviewBackend,
   type StoreListingOptions,
-} from "../src";
+} from "nsh-in-app-review";
 
 function nonBlank(id: string | undefined): string | undefined {
   const trimmed = id?.trim();
