@@ -4,7 +4,7 @@ Request the native in-app review prompt on iOS, macOS and Android, with a store-
 
 What it does:
 
-- Asks the platform whether an OS review flow exists here.
+- Reports whether an OS review flow exists here: Android asks the Play service, Apple platforms always answer true because StoreKit has no availability check, and Windows, Linux and web answer false.
 - Requests the flow, one at a time, with a client-side quota of three requests per rolling 365 days.
 - Builds and opens the platform store listing through the embedding's URL opener where the OS has no prompt.
 - Reports failures with stable codes such as `ERR_IN_APP_REVIEW_NOT_AVAILABLE` or `ERR_IN_APP_REVIEW_IN_PROGRESS`.
@@ -122,7 +122,7 @@ Limits:
 - **The prompt may show nothing.** The OS decides. `requestReview` resolving `true` means the request was handed over, not that a prompt appeared.
 - **One flow at a time.** A second call while one runs rejects `ERR_IN_APP_REVIEW_IN_PROGRESS`.
 - **The quota is client-side.** Three requests per rolling 365 days; the fourth answers `false` without touching the OS. Android's own quota is enforced server-side and is invisible to the app.
-- **The native bridges are compile-checked, not run, in CI.** No runner has a device, emulator or store account. [docs/parity.md](docs/parity.md) tracks the evidence.
+- **CI compiles every native bridge and runs only the Apple listing-URL builder.** No runner has a phone, emulator or store account, and no prompt or store page is opened. [docs/parity.md](docs/parity.md) tracks the evidence.
 
 ## Layout
 
@@ -146,7 +146,7 @@ CI runs on every push to `master` and on pull requests:
 - **Demo**, on `master` only (or manual dispatch with `demo: true`): `examples/demo` is packaged for macOS, Linux and Windows (x86_64 and arm64), the iOS simulator, Android and web, and the `latest` release is replaced with those nine builds.
 - **Pages**, on `master` only: the demo's web build is deployed to GitHub Pages at https://supernsh.github.io/in-app-review/.
 
-CI does **not** run the App Store, Play or store-listing bridges on a device or emulator. It compiles them for their targets. No claim here says a prompt was seen.
+CI does **not** run the App Store or Play review flows on a device or emulator, and it opens no store page. It compiles every native bridge for its target; the macOS rust job also runs the Apple listing-URL builder. No claim here says a prompt was seen.
 
 ## Development
 
