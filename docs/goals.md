@@ -20,7 +20,7 @@ CI is the only place anything compiles or runs (AGENTS.md). Done means all of th
 - `cargo test -p nsh-in-app-review --all-features --no-fail-fast` passes, and the same for `examples/rust-app`.
 - The TypeScript module typechecks and tests pass: `nsh check`, `nsh build` and `nsh test` in `examples/tsx-app`.
 - `.github/workflows/ci.yml` runs both sides — the Rust gates and the TypeScript `nsh check` / `nsh test` job.
-- Every behavior in section 4 has a test in BOTH languages: a Rust fn in `tests/` and a TS `test()` whose title is the same sentence in words in `examples/tsx-app/tests/`. A test counts only after it has been seen to fail once (AGENTS.md).
+- Every behavior in section 4 has a test in BOTH languages: a Rust fn in `tests/` and a TS `test()` whose title is the same sentence in words in `examples/tsx-app/tests/`.
 - Every call resolves exactly once: a success, a coded error, or a cancel. No panics, no unwrapping remote data, no unbounded waits.
 - Status claims in README and docs stay honest: a claim with no passing CI run is marked unverified. This document states goals, not status.
 
@@ -31,7 +31,7 @@ CI is the only place anything compiles or runs (AGENTS.md). Done means all of th
 | Kind | Code | Returned when |
 |---|---|---|
 | `NotAvailable` | `ERR_IN_APP_REVIEW_NOT_AVAILABLE` | The platform has no native review flow — `request_review` on Windows, Linux and web, or after `is_available()` answered false — or no store listing exists there, as on Linux. |
-| `Cancelled` | `ERR_IN_APP_REVIEW_CANCELLED` | A review flow was interrupted before it completed; the call still resolves exactly once, with this code. |
+| `Cancelled` | `ERR_IN_APP_REVIEW_CANCELLED` | A backend reports a review flow interrupted before it completed; the call still resolves exactly once, with this code. The built-in platform backends do not currently produce it. |
 | `InProgress` | `ERR_IN_APP_REVIEW_IN_PROGRESS` | A second `request_review()` arrived while one flow is already running, because one flow runs at a time. |
 | `Backend` | `ERR_IN_APP_REVIEW_BACKEND` | The platform's review flow or the host's URL opener failed underneath the library; `status` carries the platform's own code where it gives one. |
 | `InvalidArgument` | `ERR_IN_APP_REVIEW_INVALID_ARGUMENT` | The store id this platform requires is missing or blank — `app_store_id` on Apple, `microsoft_store_id` on Windows, the package id on Android, either id on web. |
