@@ -27,7 +27,7 @@ const STACK: usize = 8 * 1024 * 1024;
 static PROBE: Mutex<()> = Mutex::new(());
 
 struct BorrowedActivity(*mut c_void);
-// SAFETY: see the doc above; the raw pointer is a Java global reference.
+// SAFETY: the raw pointer is the host's Java global reference, which outlives this borrow.
 unsafe impl Send for BorrowedActivity {}
 
 impl BorrowedActivity {
