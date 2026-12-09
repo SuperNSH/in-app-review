@@ -20,7 +20,7 @@ In the app's directory:
 nsh add nsh-in-app-review
 ```
 
-Needs NSH 0.8.1 or later.
+Needs NSH 0.9.0 or later.
 
 The TSX imports are `nsh-in-app-review`, `nsh-in-app-review/rust` and `nsh-in-app-review/memory`.
 
