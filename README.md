@@ -49,7 +49,7 @@ Add the crate to `Cargo.toml`:
 
 ```toml
 [dependencies]
-nsh-in-app-review = "0.3"
+nsh-in-app-review = "0.4"
 ```
 
 The service takes a `Backend` and a `UrlOpener` from the embedding. The NSH native module wires the platform backend and the host opener; a plain Rust embedding supplies its own.
