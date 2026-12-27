@@ -1,4 +1,4 @@
-use std::sync::Arc;
+use std::sync::{Arc, LazyLock};
 
 use nsh_core::prelude::*;
 
@@ -34,11 +34,14 @@ impl UrlOpener for HostOpener {
     }
 }
 
+static REVIEW: LazyLock<InAppReview> =
+    LazyLock::new(|| InAppReview::new(native_backend(), Arc::new(HostOpener)));
+
 #[class]
 impl NativeInAppReview {
     pub fn new() -> NativeInAppReview {
         NativeInAppReview {
-            review: InAppReview::new(native_backend(), Arc::new(HostOpener)),
+            review: REVIEW.clone(),
         }
     }
 
@@ -57,12 +60,28 @@ impl NativeInAppReview {
         options: Option<NativeStoreListingOptions>,
     ) -> Result<(), JsError> {
         let review = this.with(|native| native.review.clone());
-        let options = options.unwrap_or_default();
-        let options = StoreListingOptions {
-            app_store_id: options.app_store_id,
-            microsoft_store_id: options.microsoft_store_id,
-        };
-        review.open_store_listing(&options).await.map_err(into_js)
+        review
+            .open_store_listing(&listing_options(options))
+            .await
+            .map_err(into_js)
+    }
+
+    pub async fn store_listing_url(
+        this: Instance<Self>,
+        options: Option<NativeStoreListingOptions>,
+    ) -> Result<String, JsError> {
+        let review = this.with(|native| native.review.clone());
+        review
+            .store_listing_url(&listing_options(options))
+            .map_err(into_js)
+    }
+}
+
+fn listing_options(options: Option<NativeStoreListingOptions>) -> StoreListingOptions {
+    let options = options.unwrap_or_default();
+    StoreListingOptions {
+        app_store_id: options.app_store_id,
+        microsoft_store_id: options.microsoft_store_id,
     }
 }
 
@@ -74,4 +93,16 @@ impl Default for NativeInAppReview {
 
 fn into_js(error: InAppReviewError) -> JsError {
     JsError::Error(error.kind().message().to_owned()).with_code(error.code())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_native_instance_shares_one_flow_and_quota() {
+        let first = NativeInAppReview::new();
+        let second = NativeInAppReview::new();
+        assert!(first.review.shares_state_with(&second.review));
+    }
 }

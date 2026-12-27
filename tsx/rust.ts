@@ -23,8 +23,8 @@ class RustBackend implements ReviewBackend {
     return this.settle(() => this.native.requestReview());
   }
 
-  storeListingUrl(_options: StoreListingOptions): Promise<string> {
-    return Promise.reject(inAppReviewError("ERR_IN_APP_REVIEW_NOT_AVAILABLE"));
+  storeListingUrl(options: StoreListingOptions): Promise<string> {
+    return this.settle(() => this.native.storeListingUrl(options));
   }
 
   private async settle<T>(operation: () => Promise<T>): Promise<T> {

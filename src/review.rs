@@ -107,8 +107,20 @@ impl InAppReview {
         &self,
         options: &StoreListingOptions,
     ) -> Result<(), InAppReviewError> {
-        let url = self.shared.backend.store_listing_url(options)?;
+        let url = self.store_listing_url(options)?;
         self.shared.opener.open_url(&url).await
+    }
+
+    pub(crate) fn store_listing_url(
+        &self,
+        options: &StoreListingOptions,
+    ) -> Result<String, InAppReviewError> {
+        self.shared.backend.store_listing_url(options)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn shares_state_with(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.shared, &other.shared)
     }
 }
 
