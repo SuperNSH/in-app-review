@@ -26,6 +26,8 @@ env:
   # why: kache stores test programs unless this is 0, and its action ignores `cache-executables: false`.
   KACHE_CACHE_EXECUTABLES: "0"
   NSH_VERSION: v0.11.1
+  NATIVE_DEPS_VERSION: 0.2.0
+  PLAY_REVIEW: com.google.android.play:review:2.0.2
   LINUX_PACKAGES: dbus dbus-user-session libgtk-4-dev libwebkitgtk-6.0-dev libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev clang llvm
 
 jobs:
@@ -140,6 +142,7 @@ jobs:
         run: |
           bin="$ANDROID_NDK_LATEST_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
           echo "CC_aarch64_linux_android=$bin/aarch64-linux-android24-clang" >> "$GITHUB_ENV"
+          echo "CXX_aarch64_linux_android=$bin/aarch64-linux-android24-clang++" >> "$GITHUB_ENV"
           echo "AR_aarch64_linux_android=$bin/llvm-ar" >> "$GITHUB_ENV"
           echo "CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER=$bin/aarch64-linux-android24-clang" >> "$GITHUB_ENV"
       - run: cargo clippy -p nsh-in-app-review --target ${{ matrix.target }} --all-features -- -D warnings
@@ -178,6 +181,108 @@ jobs:
       - name: Check the demo
         working-directory: examples/demo
         run: nsh check
+      - name: Check the e2e app
+        working-directory: examples/e2e
+        run: nsh check
+
+  e2e-android:
+    name: e2e (android emulator)
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8
+        with:
+          toolchain: stable
+          targets: x86_64-linux-android
+      - name: Install NSH
+        run: |
+          curl -fsSL https://nsh.dev/install.sh | sh
+          echo "$HOME/.nsh/bin" >> "$GITHUB_PATH"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - uses: kunobi-ninja/kache-action@061011817fd04b0e460f79d6bb3c115b1fc8f029
+        with:
+          version: v2.5.1
+          cache-dir: ${{ runner.temp }}/kache
+          manifest-key: e2e-android
+          cache-key-prefix: kache-e2e-android
+          max-size: 2GiB
+          save-cache: ${{ github.ref == 'refs/heads/master' }}
+          pr-comment: false
+      - run: cargo install nsh-native-deps --version "$NATIVE_DEPS_VERSION" --locked
+      - name: Package without the Play library, with it, and with Play's fake manager
+        working-directory: examples/e2e
+        run: |
+          build() {
+            nsh package App.tsx --target android --abi x86_64 --out "$RUNNER_TEMP/apks/$1"
+          }
+          build missing
+          nsh-native-deps android add "$PLAY_REVIEW"
+          build play
+          jq '.dependencies["nsh-in-app-review"].features = ["fake-review-manager"]' nsh.json > fake.json
+          mv fake.json nsh.json
+          build fake
+      - name: Let the runner use KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: An emulator without Google Play
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: 34
+          arch: x86_64
+          target: default
+          emulator-boot-timeout: 900
+          disable-animations: true
+          script: scripts/e2e-android-without-play.sh "$RUNNER_TEMP/apks"
+      - name: An emulator with the Play Store and no account
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis_playstore
+          emulator-boot-timeout: 900
+          disable-animations: true
+          script: scripts/e2e-android.sh "$RUNNER_TEMP"/apks/play/*.apk "$RUNNER_TEMP/apks/store.log"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: e2e-android-logs
+          path: ${{ runner.temp }}/apks/*.log
+          if-no-files-found: warn
+
+  e2e-windows:
+    name: e2e (windows)
+    runs-on: windows-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8
+        with:
+          toolchain: stable
+      - name: Install NSH
+        shell: pwsh
+        run: |
+          irm https://nsh.dev/install.ps1 | iex
+          "$env:LOCALAPPDATA\nsh\bin" | Out-File -FilePath $env:GITHUB_PATH -Append
+      - uses: kunobi-ninja/kache-action@061011817fd04b0e460f79d6bb3c115b1fc8f029
+        with:
+          version: v2.5.1
+          cache-dir: ${{ runner.temp }}/kache
+          manifest-key: e2e-windows
+          cache-key-prefix: kache-e2e-windows
+          max-size: 2GiB
+          save-cache: ${{ github.ref == 'refs/heads/master' }}
+          pr-comment: false
+      - name: Package unpackaged and as MSIX
+        working-directory: examples/e2e
+        shell: bash
+        run: |
+          nsh package App.tsx --target windows --out "$RUNNER_TEMP/e2e/plain"
+          nsh package App.tsx --target windows --format msix --out "$RUNNER_TEMP/e2e/msix"
+      - name: Run both
+        run: scripts/e2e-windows.ps1 -Out "$env:RUNNER_TEMP\e2e"
 
   demo:
     name: demo (${{ matrix.name }})
@@ -231,6 +336,12 @@ jobs:
           max-size: 2GiB
           save-cache: ${{ github.ref == 'refs/heads/master' }}
           pr-comment: false
+      - name: Add the Play review library to the Android demo
+        if: matrix.target == 'android'
+        working-directory: examples/demo
+        run: |
+          cargo install nsh-native-deps --version "$NATIVE_DEPS_VERSION" --locked
+          nsh-native-deps android add "$PLAY_REVIEW"
       - name: Package
         shell: bash
         working-directory: examples/demo
@@ -275,7 +386,7 @@ jobs:
 
   publish:
     name: publish the latest build
-    needs: [format, rust, package, cross-check, typescript, demo]
+    needs: [format, rust, package, cross-check, typescript, e2e-android, e2e-windows, demo]
     if: github.event_name == 'push' && github.ref == 'refs/heads/master'
     runs-on: ubuntu-latest
     timeout-minutes: 45

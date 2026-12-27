@@ -1,0 +1,11 @@
+{
+  "name": "In-app review e2e",
+  "id": "dev.supernsh.inappreview.e2e",
+  "version": "0.1.0",
+  "build": 1,
+  "entry": "App.tsx",
+  "capabilities": {},
+  "dependencies": {
+    "nsh-in-app-review": { "path": "../.." }
+  }
+}
