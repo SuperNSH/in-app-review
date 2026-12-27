@@ -245,7 +245,7 @@ jobs:
           emulator-boot-timeout: 900
           disable-animations: true
           script: scripts/e2e-android-without-play.sh "$RUNNER_TEMP/apks"
-      - name: An emulator with the Play Store and no account
+      - name: The real Play review flow, on an emulator with the Play Store and no account
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
         with:
           api-level: 34
@@ -253,7 +253,7 @@ jobs:
           target: google_apis_playstore
           emulator-boot-timeout: 900
           disable-animations: true
-          script: scripts/e2e-android.sh "$RUNNER_TEMP"/apks/play/*.apk "$RUNNER_TEMP/apks/store.log"
+          script: scripts/e2e-android.sh "$RUNNER_TEMP"/apks/play/*.apk "$RUNNER_TEMP/apks/store.log" 'E2E available=true' 'E2E request1=true' 'E2E request3=true' 'E2E request4=false'
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
