@@ -7,7 +7,7 @@ use std::{
 
 use jni::{
     Env, JavaVM, jni_sig, jni_str,
-    objects::{JClass, JObject, JString, JValue, LoaderContext},
+    objects::{JClass, JClassLoader, JObject, JString, JValue, LoaderContext},
     refs::Global,
     strings::JNIStr,
 };
@@ -87,7 +87,16 @@ fn play_class<'local>(
     name: &JNIStr,
 ) -> Result<JClass<'local>, InAppReviewError> {
     clearing(env, |env| {
-        LoaderContext::FromObject(context).load_class(env, name, false)
+        let loader = env
+            .call_method(
+                context,
+                jni_str!("getClassLoader"),
+                jni_sig!("()Ljava/lang/ClassLoader;"),
+                &[],
+            )?
+            .l()?;
+        let loader = env.cast_local::<JClassLoader>(loader)?;
+        LoaderContext::Loader(&loader).load_class(env, name, false)
     })
     .map_err(|_| {
         log::warn!(
