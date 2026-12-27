@@ -11,9 +11,11 @@ adb install "$apk"
 adb shell setprop debug.checkjni 1
 adb logcat -G 4M
 adb logcat -c
+started="start-$$-$RANDOM"
+adb shell log -t e2e "$started"
 adb shell monkey -p "$package" -c android.intent.category.LAUNCHER 1
 for _ in $(seq 120); do
-  adb logcat -d >"$log"
+  adb logcat -d | sed -n "/$started/,\$p" >"$log"
   if grep -q 'E2E done=true' "$log"; then
     break
   fi
