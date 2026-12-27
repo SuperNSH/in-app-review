@@ -103,13 +103,7 @@ review.requestReview().then(
 );
 ```
 
-The default TSX backend is the platform review flow and store listing:
-
-```tsx
-new InAppReview().openStoreListing({ appStoreId: "1234567890", microsoftStoreId: "9NBLGGH4R315" });
-```
-
-`memoryBackend()` and `fakeOpener()` from `nsh-in-app-review/memory` replace both in tests and demos. An app with a `capabilities` block in `nsh.json` needs `"openUrl"` to allow the listing's scheme: `https`, `itms-apps` or `ms-windows-store`.
+The default TSX backend is the platform review flow and store listing. `memoryBackend()` and `fakeOpener()` from `nsh-in-app-review/memory` replace both in tests and demos. An app with a `capabilities` block in `nsh.json` needs `"openUrl"` to allow the listing's scheme: `https`, `itms-apps` or `ms-windows-store`.
 
 `examples/demo` shows both paths. `examples/tsx-app` holds the TSX example and `nsh test` suite, and `examples/rust-app` holds the Rust example and headless test.
 
@@ -126,32 +120,20 @@ new InAppReview().openStoreListing({ appStoreId: "1234567890", microsoftStoreId:
 
 ### Android
 
-NSH resolves no Maven dependencies, so add Google's library to the app once, in the app's directory:
+NSH resolves no Maven dependencies, and Google's [terms](https://developer.android.com/guide/playcore#license) keep this crate from shipping the library, so run this once in the app's directory and commit the result:
 
 ```sh
 cargo install nsh-native-deps
 nsh-native-deps android add com.google.android.play:review:2.0.2
 ```
 
-Commit `android/maven/` and the `nsh.json` change. This crate does not ship the library: it is not open source, and Google's [Play Core terms](https://developer.android.com/guide/playcore#license) let you redistribute it only as part of your app.
-
-Without the library, `isAvailable` answers `false` and logcat says what to add. It also answers `false` with no Play Store, as on an AOSP emulator. Play shows the dialog only to an account that installed the app from Play, and applies its own quota; [test it from an internal test track](https://developer.android.com/guide/playcore/in-app-review/test). `nsh test --target android` runs apps on a shared host without their `nsh.json` libraries, so the flow is unavailable there.
-
-The Cargo feature `fake-review-manager` swaps in Play's `FakeReviewManager`, which shows nothing and succeeds, for an app's own tests. Never ship it. In `nsh.json`: `"nsh-in-app-review": { "version": "0.5", "features": ["fake-review-manager"] }`.
+Without it, or without a Play Store, `isAvailable` answers `false`. Play shows the dialog only to an account that installed the app from Play, so [test from an internal test track](https://developer.android.com/guide/playcore/in-app-review/test). `nsh test --target android` does not include the app's libraries. For your own tests, the Cargo feature `fake-review-manager` swaps in Play's fake, which shows nothing and succeeds; never ship it.
 
 ### Windows
 
-The Store dialog needs a packaged app: build it with `nsh package --target windows --format msix` and publish it to the Microsoft Store. It opens over the app's window.
+The dialog needs a packaged app (`nsh package --target windows --format msix`). It answers `true` when the user submits, `ERR_IN_APP_REVIEW_CANCELLED` when they close it, and `ERR_IN_APP_REVIEW_BACKEND` when the Store reports an error; Microsoft does not support it in an [elevated app](https://learn.microsoft.com/en-us/uwp/api/windows.services.store.storecontext.requestrateandreviewappasync). Unpackaged apps have no dialog: open the store listing instead.
 
-- The user submits: `true`.
-- The user closes the dialog: `ERR_IN_APP_REVIEW_CANCELLED`.
-- The Store reports a network or other error: `ERR_IN_APP_REVIEW_BACKEND`. Microsoft does not support the dialog in an [elevated app](https://learn.microsoft.com/en-us/uwp/api/windows.services.store.storecontext.requestrateandreviewappasync).
-
-The folder and installer builds of `nsh package --target windows` have no package identity, which the Store API needs. There `isAvailable` is `false` and `requestReview` fails with `ERR_IN_APP_REVIEW_NOT_AVAILABLE`: call `openStoreListing` with your `microsoftStoreId` instead.
-
-### Linux and web
-
-Neither has an OS review prompt. No [XDG desktop portal](https://flatpak.github.io/xdg-desktop-portal/docs/api-reference.html) offers ratings or reviews, and no [Web API](https://developer.mozilla.org/en-US/docs/Web/API) does. Link to your own feedback page or store page.
+Linux and web have no OS review prompt: no [XDG desktop portal](https://flatpak.github.io/xdg-desktop-portal/docs/api-reference.html) or Web API offers one.
 
 Limits:
 
@@ -168,7 +150,7 @@ Limits:
 - `examples/demo/`: NSH demo app packaged for all nine targets.
 - `examples/tsx-app/`: TSX example and pure `nsh test` suite.
 - `examples/rust-app/`: Rust example and `nsh_testing::Headless` test.
-- `examples/e2e/`: the app CI runs on an Android emulator and on Windows, packaged and unpackaged.
+- `examples/e2e/`: the app CI runs end to end.
 - `docs/`: `brief.md`, `goals.md`, `decisions.md`, `parity.md`.
 
 ## What CI does, and what it does not
@@ -180,8 +162,7 @@ CI runs on every push to `master` and on pull requests:
 - **Package**: `scripts/publish-crates.sh verify` and `scripts/check-nsh-add.sh`, which installs the packaged `.crate` into a fresh TSX app with `nsh add --path` and checks all three exports.
 - **Cross-check** for iOS, the iOS simulator, Android and wasm: Clippy for each target, which compiles each platform's code. The two iOS targets run in the macOS Rust job.
 - **TypeScript**: `nsh check`, `nsh build` with no warnings, and `nsh test` in `examples/tsx-app`, plus `nsh check` in `examples/demo` and `examples/e2e`.
-- **Android emulator**: `examples/e2e` runs with and without the Play library on an image without Google Play, with Play's `FakeReviewManager` for the successful path and the quota, and on a Play Store image with no account.
-- **Windows**: `examples/e2e` runs unpackaged, then registered as an MSIX package.
+- **End to end**: `examples/e2e` runs on Android emulators, and on Windows unpackaged and as MSIX.
 - **Demo**, on `master` only (or manual dispatch with `demo: true`): `examples/demo` is packaged for macOS, Linux and Windows (x86_64 and arm64), the iOS simulator, Android and web, and the `latest` release is replaced with those nine builds. The six that need no Mac are published first; the Apple ones follow.
 - **Pages**, on `master` only: the demo's web build is deployed to GitHub Pages at https://supernsh.github.io/in-app-review/.
 

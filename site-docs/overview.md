@@ -67,26 +67,18 @@ pub async fn ask(review: &InAppReview) -> Result<bool, InAppReviewError> {
 | Windows, unpackaged | None, `isAvailable` is `false` |
 | Web, Linux | None, `isAvailable` is `false` |
 
-Linux and web have no OS review prompt to call: no [XDG desktop portal](https://flatpak.github.io/xdg-desktop-portal/docs/api-reference.html) and no [Web API](https://developer.mozilla.org/en-US/docs/Web/API) offers one. The store listing is built in: see [Store listing](/in-app-review/latest/docs/guides/store-listing/).
+Linux and web have no OS review prompt: no [XDG desktop portal](https://flatpak.github.io/xdg-desktop-portal/docs/api-reference.html) or Web API offers one. The store listing is built in: see [Store listing](/in-app-review/latest/docs/guides/store-listing/).
 
 ## Platform setup
 
-### Android
-
-NSH resolves no Maven dependencies. Add Google's library once, in your app's directory, and commit the result:
+Android needs Google's library. Run this once in your app's directory and commit the result:
 
 ```bash
 cargo install nsh-native-deps
 nsh-native-deps android add com.google.android.play:review:2.0.2
 ```
 
-Without it `isAvailable` answers `false` and logcat says what to add. It is `false` with no Play Store too. Play shows the dialog only to an account that installed the app from Play, so [test from an internal test track](https://developer.android.com/guide/playcore/in-app-review/test). `nsh test --target android` runs apps without their `nsh.json` libraries, so the flow is unavailable there.
-
-### Windows
-
-Build with `nsh package --target windows --format msix` and publish to the Microsoft Store. The dialog answers `true` when the user submits, `ERR_IN_APP_REVIEW_CANCELLED` when they close it, and `ERR_IN_APP_REVIEW_BACKEND` when the Store reports an error. Microsoft does not support it in an [elevated app](https://learn.microsoft.com/en-us/uwp/api/windows.services.store.storecontext.requestrateandreviewappasync).
-
-The folder and installer builds have no package identity. There `isAvailable` is `false`; open the store listing instead.
+Windows needs a packaged app (`nsh package --target windows --format msix`). Closing the dialog there is `ERR_IN_APP_REVIEW_CANCELLED`.
 
 ## Limits
 
