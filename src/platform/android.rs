@@ -98,9 +98,9 @@ fn play_class<'local>(
         let loader = env.cast_local::<JClassLoader>(loader)?;
         LoaderContext::Loader(&loader).load_class(env, name, false)
     })
-    .map_err(|_| {
+    .map_err(|error| {
         log::warn!(
-            "com.google.android.play:review is not in the app. Add it with `nsh-native-deps android add com.google.android.play:review:2.0.2`."
+            "com.google.android.play:review is not in the app. Add it with `nsh-native-deps android add com.google.android.play:review:2.0.2`. ({error})"
         );
         InAppReviewError::new(ErrorKind::NotAvailable)
     })
