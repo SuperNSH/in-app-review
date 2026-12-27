@@ -1,7 +1,4 @@
-use std::{
-    thread,
-    time::{Duration, Instant},
-};
+use std::time::Duration;
 
 use crate::{
     backend::ReviewDone,
@@ -30,20 +27,21 @@ impl Drop for Finish {
     }
 }
 
+#[cfg(any(target_os = "android", target_os = "windows", test))]
 pub(crate) fn poll_until(
     limit: Duration,
     every: Duration,
     mut ready: impl FnMut() -> Result<bool, InAppReviewError>,
 ) -> Result<bool, InAppReviewError> {
-    let deadline = Instant::now() + limit;
+    let deadline = std::time::Instant::now() + limit;
     loop {
         if ready()? {
             return Ok(true);
         }
-        if Instant::now() >= deadline {
+        if std::time::Instant::now() >= deadline {
             return Ok(false);
         }
-        thread::sleep(every);
+        std::thread::sleep(every);
     }
 }
 
@@ -72,7 +70,7 @@ pub(crate) fn store_answer(status: i32, extended: i32) -> Result<bool, InAppRevi
     }
 }
 
-#[cfg(any(target_os = "android", target_os = "windows"))]
+#[cfg(any(target_os = "android", target_os = "windows", target_vendor = "apple"))]
 pub(crate) async fn on_ui<T: Send + 'static>(
     call: impl FnOnce() -> Result<T, InAppReviewError> + Send + 'static,
 ) -> Result<T, InAppReviewError> {

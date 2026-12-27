@@ -27,7 +27,24 @@ thiserror = "2.0.21"
 tokio = { version = "1.54.1", default-features = false, features = ["sync", "time"] }
 
 [target.'cfg(target_vendor = "apple")'.dependencies]
+log = "0.4.35"
+objc2 = "0.6.4"
 objc2-store-kit = "0.3.2"
+
+[target.'cfg(target_os = "ios")'.dependencies]
+objc2-foundation = { version = "0.3.2", default-features = false, features = [
+    "std",
+    "NSEnumerator",
+    "NSSet",
+] }
+objc2-ui-kit = { version = "0.3.2", default-features = false, features = [
+    "std",
+    "UIApplication",
+    "UIResponder",
+    "UIScene",
+    "UISceneDefinitions",
+    "UIWindowScene",
+] }
 
 [target.'cfg(target_os = "android")'.dependencies]
 jni = "0.22.4"
