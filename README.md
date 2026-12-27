@@ -1,14 +1,14 @@
 # nsh-in-app-review
 
-Request the native in-app review prompt on iOS, macOS and Android, with a store-listing fallback, for [Native Shell](https://nsh.dev) apps in Rust and in TSX. The surface follows Flutter's [`in_app_review`](https://pub.dev/packages/in_app_review) and React Native's [`react-native-in-app-review`](https://github.com/MinaSamir11/react-native-in-app-review).
+Request the native in-app review prompt on iOS, macOS, Android and Windows, with a store-listing fallback, for [Native Shell](https://nsh.dev) apps in Rust and in TSX. The surface follows Flutter's [`in_app_review`](https://pub.dev/packages/in_app_review) and React Native's [`react-native-in-app-review`](https://github.com/MinaSamir11/react-native-in-app-review).
 
 What it does:
 
-- Reports whether an OS review flow exists here: Android asks the Play service, Apple platforms always answer true because StoreKit has no availability check, and Windows, Linux and web answer false.
+- Reports whether an OS review flow exists here: Android asks the Play service, Windows answers true in a packaged (MSIX) app, Apple platforms always answer true because StoreKit has no availability check, and Linux and web answer false.
 - Requests the flow, one at a time, with a client-side quota of three requests per rolling 365 days.
-- Builds and opens the platform store listing through the embedding's URL opener where the OS has no prompt.
+- Builds and opens the platform store listing through the embedding's URL opener.
 - Reports failures with stable codes such as `ERR_IN_APP_REVIEW_NOT_AVAILABLE` or `ERR_IN_APP_REVIEW_IN_PROGRESS`.
-- Answers `true` only for "handed over, no error" — never for "the OS showed the prompt". StoreKit has no callback, and Android's Play task finishes the same way whether the user completed or dismissed it.
+- Answers `true` only for "handed over, no error" — never for "the OS showed the prompt". StoreKit has no callback, and Android's Play task finishes the same way whether the user completed or dismissed it. Windows alone says the user closed its dialog, as `ERR_IN_APP_REVIEW_CANCELLED`.
 
 `docs/parity.md` lists each reference API and what it does here. `docs/decisions.md` says why each choice was made.
 
@@ -103,7 +103,7 @@ review.requestReview().then(
 );
 ```
 
-The default TSX backend is the platform review flow. For a store listing, pass a backend that implements `storeListingUrl` and an opener; `memoryBackend()` and `fakeOpener()` from `nsh-in-app-review/memory` do both for tests and demos.
+The default TSX backend is the platform review flow and store listing. `memoryBackend()` and `fakeOpener()` from `nsh-in-app-review/memory` replace both in tests and demos. An app with a `capabilities` block in `nsh.json` needs `"openUrl"` to allow the listing's scheme: `https`, `itms-apps` or `ms-windows-store`.
 
 `examples/demo` shows both paths. `examples/tsx-app` holds the TSX example and `nsh test` suite, and `examples/rust-app` holds the Rust example and headless test.
 
@@ -112,17 +112,35 @@ The default TSX backend is the platform review flow. For a store listing, pass a
 | Platform | Review prompt | Store listing |
 |---|---|---|
 | iOS, macOS | StoreKit `SKStoreReviewController` through `objc2-store-kit` | `itms-apps://` listing through the embedding's opener; needs `app_store_id` |
-| Android | Google Play In-App Review over JNI; the app must bundle `com.google.android.play:review` | Play listing; needs the package id |
-| Windows | none; `is_available` is false | Microsoft Store listing through the embedding's opener; needs `microsoft_store_id` |
+| Android | Google Play In-App Review over JNI; the app adds `com.google.android.play:review` (below) | Play listing of the app's package id |
+| Windows, packaged | `Windows.Services.Store` `StoreContext.RequestRateAndReviewAppAsync` | Microsoft Store listing; needs `microsoft_store_id` |
+| Windows, unpackaged | none; `is_available` is false | the same listing |
 | Linux | none; `is_available` is false | none; `ERR_IN_APP_REVIEW_NOT_AVAILABLE` |
 | Web | none; `is_available` is false | Apple or Microsoft store page through the embedding's opener |
+
+### Android
+
+NSH resolves no Maven dependencies, and Google's [terms](https://developer.android.com/guide/playcore#license) keep this crate from shipping the library, so run this once in the app's directory and commit the result:
+
+```sh
+cargo install nsh-native-deps
+nsh-native-deps android add com.google.android.play:review:2.0.2
+```
+
+Without it, or without a Play Store, `isAvailable` answers `false`. Play shows the dialog only to an account that installed the app from Play, so [test from an internal test track](https://developer.android.com/guide/playcore/in-app-review/test). `nsh test --target android` does not include the app's libraries. For your own tests, the Cargo feature `fake-review-manager` swaps in Play's fake, which shows nothing and succeeds; never ship it.
+
+### Windows
+
+The dialog needs a packaged app (`nsh package --target windows --format msix`). It answers `true` when the user submits, `ERR_IN_APP_REVIEW_CANCELLED` when they close it, and `ERR_IN_APP_REVIEW_BACKEND` when the Store reports an error; Microsoft does not support it in an [elevated app](https://learn.microsoft.com/en-us/uwp/api/windows.services.store.storecontext.requestrateandreviewappasync). Unpackaged apps have no dialog: open the store listing instead.
+
+Linux and web have no OS review prompt: no [XDG desktop portal](https://flatpak.github.io/xdg-desktop-portal/docs/api-reference.html) or Web API offers one.
 
 Limits:
 
 - **The prompt may show nothing.** The OS decides. `requestReview` resolving `true` means the request was handed over, not that a prompt appeared.
 - **One flow at a time.** A second call while one runs rejects `ERR_IN_APP_REVIEW_IN_PROGRESS`.
-- **The quota is client-side.** Three requests per rolling 365 days; the fourth answers `false` without touching the OS. Android's own quota is enforced server-side and is invisible to the app.
-- **CI compiles every native bridge and runs only the Apple listing-URL builder.** No runner has a phone, emulator or store account, and no prompt or store page is opened. [docs/parity.md](docs/parity.md) tracks the evidence.
+- **The quota is client-side.** Three requests per rolling 365 days, shared by every `InAppReview` on the platform backend and kept in memory; the fourth answers `false` without touching the OS. Google's and Microsoft's own limits are invisible to the app.
+- **Builds and passes tests in CI. Not yet tried on a real device.** No store account is involved, so no run has seen a review dialog.
 
 ## Layout
 
@@ -132,6 +150,7 @@ Limits:
 - `examples/demo/`: NSH demo app packaged for all nine targets.
 - `examples/tsx-app/`: TSX example and pure `nsh test` suite.
 - `examples/rust-app/`: Rust example and `nsh_testing::Headless` test.
+- `examples/e2e/`: the app CI runs end to end.
 - `docs/`: `brief.md`, `goals.md`, `decisions.md`, `parity.md`.
 
 ## What CI does, and what it does not
@@ -142,11 +161,12 @@ CI runs on every push to `master` and on pull requests:
 - **Rust** on Linux, macOS and Windows: Clippy with `-D warnings` over all targets and the test suite for `nsh-in-app-review` and `examples/rust-app`.
 - **Package**: `scripts/publish-crates.sh verify` and `scripts/check-nsh-add.sh`, which installs the packaged `.crate` into a fresh TSX app with `nsh add --path` and checks all three exports.
 - **Cross-check** for iOS, the iOS simulator, Android and wasm: Clippy for each target, which compiles each platform's code. The two iOS targets run in the macOS Rust job.
-- **TypeScript**: `nsh check`, `nsh build` with no warnings, and `nsh test` in `examples/tsx-app`, plus `nsh check` in `examples/demo`.
+- **TypeScript**: `nsh check`, `nsh build` with no warnings, and `nsh test` in `examples/tsx-app`, plus `nsh check` in `examples/demo` and `examples/e2e`.
+- **End to end**: `examples/e2e` runs on Android emulators, and on Windows unpackaged and as MSIX.
 - **Demo**, on `master` only (or manual dispatch with `demo: true`): `examples/demo` is packaged for macOS, Linux and Windows (x86_64 and arm64), the iOS simulator, Android and web, and the `latest` release is replaced with those nine builds. The six that need no Mac are published first; the Apple ones follow.
 - **Pages**, on `master` only: the demo's web build is deployed to GitHub Pages at https://supernsh.github.io/in-app-review/.
 
-CI does **not** run the App Store or Play review flows on a device or emulator, and it opens no store page. It compiles every native bridge for its target; the macOS rust job also runs the Apple listing-URL builder. No claim here says a prompt was seen.
+CI has no store account, opens no store page and never sees a review dialog. It compiles the Apple bridge and does not run its review request.
 
 ## Development
 

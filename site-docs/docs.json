@@ -3,7 +3,7 @@
   "slug": "in-app-review",
   "name": "nsh-in-app-review",
   "shortName": "In-App Review",
-  "tagline": "Ask iOS and macOS for their review prompt from Native Shell TSX apps. Rust apps need their own backend.",
+  "tagline": "Ask iOS, macOS, Android and Windows for their review prompt from Native Shell TSX apps. Rust apps need their own backend.",
   "surface": "Rust + TSX",
   "install": {
     "tsx": "nsh add nsh-in-app-review",
@@ -11,7 +11,9 @@
   },
   "targets": [
     "macOS",
-    "iOS"
+    "iOS",
+    "Android",
+    "Windows"
   ],
   "features": [
     {
@@ -27,8 +29,8 @@
       "body": "The default tracker allows three requests in any 365 days, held in memory. You can pass your own."
     },
     {
-      "title": "Store listing hook",
-      "body": "openStoreListing gets a URL from a backend you supply and hands it to an opener. The built-in backend has no URL."
+      "title": "Store listing",
+      "body": "openStoreListing builds the App Store, Play or Microsoft Store URL and hands it to an opener."
     },
     {
       "title": "Test doubles included",

@@ -4,6 +4,13 @@ mod android;
 mod apple;
 #[cfg(target_os = "linux")]
 mod linux;
+#[cfg(any(
+    target_os = "android",
+    target_os = "windows",
+    target_vendor = "apple",
+    test
+))]
+mod outcome;
 mod unsupported;
 #[cfg(target_arch = "wasm32")]
 mod web;
