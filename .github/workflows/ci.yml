@@ -47,7 +47,7 @@ jobs:
   rust:
     name: rust (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 60
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
@@ -85,6 +85,28 @@ jobs:
       - name: Check for iOS
         if: runner.os == 'macOS'
         run: cargo clippy -p nsh-in-app-review --target aarch64-apple-ios --target aarch64-apple-ios-sim --all-features -- -D warnings
+      - name: Install NSH
+        if: runner.os == 'macOS'
+        run: |
+          curl -fsSL https://nsh.dev/install.sh | sh
+          echo "$HOME/.nsh/bin" >> "$GITHUB_PATH"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - name: Package the e2e app for macOS and the iOS simulator
+        if: runner.os == 'macOS'
+        working-directory: examples/e2e
+        run: |
+          nsh package App.tsx --target macos --out "$RUNNER_TEMP/apple/macos"
+          nsh package App.tsx --target ios-simulator --out "$RUNNER_TEMP/apple/ios"
+      - name: Run it on macOS and the iOS simulator
+        if: runner.os == 'macOS'
+        timeout-minutes: 20
+        run: scripts/e2e-apple.sh "$RUNNER_TEMP/apple"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always() && runner.os == 'macOS'
+        with:
+          name: e2e-apple-logs
+          path: ${{ runner.temp }}/apple/*.log
+          if-no-files-found: warn
 
   package:
     runs-on: ubuntu-latest
