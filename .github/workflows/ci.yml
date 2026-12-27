@@ -291,6 +291,8 @@ jobs:
           nsh package App.tsx --target windows --out "$RUNNER_TEMP/e2e/plain"
           nsh package App.tsx --target windows --format msix --out "$RUNNER_TEMP/e2e/msix"
       - name: Run both
+        timeout-minutes: 15
+        shell: powershell
         run: scripts/e2e-windows.ps1 -Out "$env:RUNNER_TEMP\e2e"
 
   demo:

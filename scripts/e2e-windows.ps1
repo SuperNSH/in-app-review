@@ -51,19 +51,26 @@ Write-Host "--- packaged"
 $msix = Get-ChildItem "$Out\msix" -Recurse -Filter *.msix | Select-Object -First 1
 if (-not $msix) { throw "no MSIX in $Out\msix" }
 $layout = "$Out\layout"
-Copy-Item $msix.FullName "$Out\package.zip"
-Expand-Archive "$Out\package.zip" $layout -Force
+$makeappx = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\makeappx.exe" |
+  Sort-Object FullName | Select-Object -Last 1
+if (-not $makeappx) { throw "no makeappx.exe in the Windows SDK" }
+& $makeappx.FullName unpack /p $msix.FullName /d $layout /o
+if ($LASTEXITCODE -ne 0) { throw "makeappx could not unpack the MSIX" }
 $unlock = "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\AppModelUnlock"
 New-Item $unlock -Force | Out-Null
 Set-ItemProperty $unlock AllowDevelopmentWithoutDevLicense 1 -Type DWord
+Write-Host "registering the package"
 Add-AppxPackage -Register "$layout\AppxManifest.xml"
 [xml]$manifest = Get-Content "$layout\AppxManifest.xml"
 $package = Get-AppxPackage -Name $manifest.Package.Identity.Name
 if (-not $package) { throw "the package did not register" }
 $entry = @($manifest.Package.Applications.Application)[0]
 Clear-Logs
-Invoke-CommandInDesktopPackage -PackageFamilyName $package.PackageFamilyName -AppId $entry.Id -Command "$layout\$($entry.Executable)"
+Write-Host "starting the packaged app"
+$command = "Invoke-CommandInDesktopPackage -PackageFamilyName '$($package.PackageFamilyName)' -AppId '$($entry.Id)' -Command '$layout\$($entry.Executable)'"
+$launcher = Start-Process powershell.exe -ArgumentList "-NoProfile", "-Command", "`"$command`"" -PassThru -NoNewWindow
 $log = Wait-Log "E2E done=true" 180
 Get-Process | Where-Object { $_.Path -and $_.Path.StartsWith($layout) } | Stop-Process -Force
+Stop-Process -Id $launcher.Id -Force -ErrorAction SilentlyContinue
 Remove-AppxPackage $package.PackageFullName
 Assert-Log $log @("E2E available=true", $listing)
