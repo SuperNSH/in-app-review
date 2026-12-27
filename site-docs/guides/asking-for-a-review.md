@@ -12,7 +12,7 @@ summary: What each answer means, how the quota counts, and how to test without a
 3. If the platform has no review flow, it fails with `ERR_IN_APP_REVIEW_NOT_AVAILABLE`.
 4. It records the request and starts the flow.
 
-A request that fails to start gives its slot back. A flow that starts and then fails still counts.
+A request that fails to start gives its slot back. A flow that starts and then fails still counts. One request runs at a time on the platform backend, across every `InAppReview`.
 
 ## Keep the quota across launches
 
@@ -91,7 +91,7 @@ The Rust sample keeps the list in memory. Saving and loading it is up to you.
 | `ERR_IN_APP_REVIEW_IN_PROGRESS` | A flow is already running |
 | `ERR_IN_APP_REVIEW_BACKEND` | The review service or the URL opener failed |
 | `ERR_IN_APP_REVIEW_INVALID_ARGUMENT` | A required store id is missing or empty |
-| `ERR_IN_APP_REVIEW_CANCELLED` | The flow was interrupted. The built-in platform backends do not produce it |
+| `ERR_IN_APP_REVIEW_CANCELLED` | The flow was interrupted: the user closed the Windows dialog, no window could show it, it stayed open past ten minutes, or the calling surface went away |
 
 ## Test without a device
 

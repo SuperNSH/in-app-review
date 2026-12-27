@@ -1,6 +1,6 @@
 ---
 title: Overview & Installation
-summary: Ask iOS and macOS for their in-app review prompt from TSX. Rust apps need their own backend.
+summary: Ask iOS, macOS, Android and Windows for their in-app review prompt from TSX. Rust apps need their own backend.
 ---
 
 ## What it is
@@ -62,26 +62,36 @@ pub async fn ask(review: &InAppReview) -> Result<bool, InAppReviewError> {
 | Platform | Built-in prompt in TSX |
 | --- | --- |
 | iOS, macOS | StoreKit `SKStoreReviewController` |
-| Android | Google Play In-App Review, does not work yet |
-| Windows, Web, Linux | None, `isAvailable` is `false` |
+| Android | Google Play In-App Review, once the app adds Google's library |
+| Windows, packaged (MSIX) | `StoreContext.RequestRateAndReviewAppAsync` |
+| Windows, unpackaged | None, `isAvailable` is `false` |
+| Web, Linux | None, `isAvailable` is `false` |
 
-No platform has a built-in store listing. Supply a backend that returns the URL. See [Store listing](/in-app-review/latest/docs/guides/store-listing/).
+Linux and web have no OS review prompt to call: no [XDG desktop portal](https://flatpak.github.io/xdg-desktop-portal/docs/api-reference.html) and no [Web API](https://developer.mozilla.org/en-US/docs/Web/API) offers one. The store listing is built in: see [Store listing](/in-app-review/latest/docs/guides/store-listing/).
 
 ## Platform setup
 
-- **Android is not a supported target yet.** Nothing works there by default. The prompt code passes the application context to `launchReviewFlow`, which needs an Activity. The built-in TSX backend has no listing URL, and Rust has no built-in backend. If you still build for Android, the app must bundle `com.google.android.play:review`. Without it `isAvailable` answers `false`. To add it, run this in your app's directory with the version you want:
+### Android
+
+NSH resolves no Maven dependencies. Add Google's library once, in your app's directory, and commit the result:
 
 ```bash
 cargo install nsh-native-deps
-nsh-native-deps android add com.google.android.play:review:<version>
+nsh-native-deps android add com.google.android.play:review:2.0.2
 ```
+
+Without it `isAvailable` answers `false` and logcat says what to add. It is `false` with no Play Store too. Play shows the dialog only to an account that installed the app from Play, so [test from an internal test track](https://developer.android.com/guide/playcore/in-app-review/test). `nsh test --target android` runs apps without their `nsh.json` libraries, so the flow is unavailable there.
+
+### Windows
+
+Build with `nsh package --target windows --format msix` and publish to the Microsoft Store. The dialog answers `true` when the user submits, `ERR_IN_APP_REVIEW_CANCELLED` when they close it, and `ERR_IN_APP_REVIEW_BACKEND` when the Store reports an error. Microsoft does not support it in an [elevated app](https://learn.microsoft.com/en-us/uwp/api/windows.services.store.storecontext.requestrateandreviewappasync).
+
+The folder and installer builds have no package identity. There `isAvailable` is `false`; open the store listing instead.
 
 ## Limits
 
-- Do not rely on the Android review prompt. The code passes the application context to `launchReviewFlow`, which needs an Activity. `isAvailable` can still answer `true`.
-- No prompt or store page has been opened by this code on a device or emulator. CI compiles the platform bridges.
-- With the default TSX backend, `openStoreListing` always fails with `ERR_IN_APP_REVIEW_NOT_AVAILABLE`.
-- The built-in quota lives in memory. It starts again from zero when the app restarts, and each `InAppReview` you create has its own count.
+- Builds and passes tests in CI. Not yet tried on a real device. No run has seen a review dialog.
+- The built-in quota lives in memory and starts again from zero when the app restarts. Every `InAppReview` on the platform backend shares it.
 - Apple platforms always report the flow as available, because StoreKit has no availability check.
 
 See the [parity notes](https://github.com/SuperNSH/in-app-review/blob/master/docs/parity.md) for the mapping to the Flutter and React Native libraries.

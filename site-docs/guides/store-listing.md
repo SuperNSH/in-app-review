@@ -5,11 +5,29 @@ summary: Send the user to your store page when there is no in-app prompt to show
 
 ## How it works
 
-`openStoreListing` asks the backend for a URL and gives it to the opener. The default TSX opener is the host's `openUrl`. The default TSX backend does not build listing URLs, so give `InAppReview` a backend that does.
+`openStoreListing` asks the backend for a URL and gives it to the opener. The default TSX opener is the host's `openUrl`, and the default backend builds the platform's URL:
 
-If your app's `nsh.json` has a `capabilities` block, add `"openUrl": { "schemes": ["https"] }` to it, or the listing does not open. Without the block, nothing is needed.
+| Platform | URL | Needs |
+| --- | --- | --- |
+| iOS, macOS | `itms-apps://itunes.apple.com/app/id…?action=write-review` | `appStoreId` |
+| Android | `https://play.google.com/store/apps/details?id=…` with the app's package id | nothing |
+| Windows | `ms-windows-store://pdp/?ProductId=…` | `microsoftStoreId` |
+| Web | the Apple page, else the Microsoft one | either id |
+| Linux | none: `ERR_IN_APP_REVIEW_NOT_AVAILABLE` | |
 
-The Rust side takes `StoreListingOptions` with `app_store_id` and `microsoft_store_id`. A custom backend builds the URL from them.
+```tsx
+import { InAppReview } from "nsh-in-app-review";
+
+export function openListing() {
+  return new InAppReview().openStoreListing({ appStoreId: "1234567890", microsoftStoreId: "9NBLGGH4R315" });
+}
+```
+
+If your app's `nsh.json` has a `capabilities` block, its `"openUrl"` entry must allow the listing's scheme: `https`, `itms-apps` or `ms-windows-store`. Without the block, nothing is needed.
+
+## Another store
+
+To send users somewhere else, give `InAppReview` a backend with its own URL. The Rust side takes `StoreListingOptions` with `app_store_id` and `microsoft_store_id`.
 
 ```tsx
 import {
@@ -94,4 +112,4 @@ pub async fn open_listing() -> Result<(), InAppReviewError> {
 
 The Rust sample needs `nsh-core` as a direct dependency of your crate.
 
-The samples link to the App Store. For an Android app, return your Play page from the backend instead.
+The samples under "Another store" link to the App Store only.
