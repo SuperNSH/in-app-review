@@ -1,9 +1,7 @@
-use std::sync::Arc;
-
 use nsh_base::theme;
 use nsh_core::element::desktop::window;
 use nsh_core::prelude::*;
-use nsh_in_app_review::{FakeBackend, FakeOpener, InAppReview};
+use nsh_in_app_review::InAppReview;
 
 #[native_module("rust-app/native")]
 fn native(registry: &mut Registry) {
@@ -12,12 +10,9 @@ fn native(registry: &mut Registry) {
 
 #[component]
 pub fn App() -> impl IntoElement {
-    window().id("main").content(|| {
-        screen(InAppReview::new(
-            Arc::new(FakeBackend::new()),
-            Arc::new(FakeOpener::new()),
-        ))
-    })
+    window()
+        .id("main")
+        .content(|| screen(InAppReview::native()))
 }
 
 pub fn screen(review: InAppReview) -> impl IntoElement {

@@ -37,11 +37,17 @@ impl UrlOpener for HostOpener {
 static REVIEW: LazyLock<InAppReview> =
     LazyLock::new(|| InAppReview::new(native_backend(), Arc::new(HostOpener)));
 
+impl InAppReview {
+    pub fn native() -> Self {
+        REVIEW.clone()
+    }
+}
+
 #[class]
 impl NativeInAppReview {
     pub fn new() -> NativeInAppReview {
         NativeInAppReview {
-            review: REVIEW.clone(),
+            review: InAppReview::native(),
         }
     }
 
@@ -104,5 +110,6 @@ mod tests {
         let first = NativeInAppReview::new();
         let second = NativeInAppReview::new();
         assert!(first.review.shares_state_with(&second.review));
+        assert!(first.review.shares_state_with(&InAppReview::native()));
     }
 }
