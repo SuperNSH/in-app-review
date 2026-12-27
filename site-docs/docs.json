@@ -1,0 +1,108 @@
+{
+  "$schema": "https://supernsh.dev/schemas/site-docs.v1.json",
+  "slug": "in-app-review",
+  "name": "nsh-in-app-review",
+  "shortName": "In-App Review",
+  "tagline": "Ask iOS and macOS for their review prompt from Native Shell TSX apps. Rust apps need their own backend.",
+  "surface": "Rust + TSX",
+  "install": {
+    "tsx": "nsh add nsh-in-app-review",
+    "rust": "cargo add nsh-in-app-review"
+  },
+  "targets": [
+    "macOS",
+    "iOS"
+  ],
+  "features": [
+    {
+      "title": "An answer you can act on",
+      "body": "requestReview returns true when the request was handed over, false when the quota is used up, or an error with a stable ERR_IN_APP_REVIEW code."
+    },
+    {
+      "title": "One flow at a time",
+      "body": "A second request while one is running fails with ERR_IN_APP_REVIEW_IN_PROGRESS."
+    },
+    {
+      "title": "Client-side quota",
+      "body": "The default tracker allows three requests in any 365 days, held in memory. You can pass your own."
+    },
+    {
+      "title": "Store listing hook",
+      "body": "openStoreListing gets a URL from a backend you supply and hands it to an opener. The built-in backend has no URL."
+    },
+    {
+      "title": "Test doubles included",
+      "body": "TSX ships memoryBackend and fakeOpener at nsh-in-app-review/memory, and the crate exports FakeBackend and FakeOpener."
+    }
+  ],
+  "examples": [
+    {
+      "label": "TSX",
+      "file": "snippets/hero.tsx",
+      "displayFile": "src/screens/rate.tsx",
+      "lang": "typescript"
+    },
+    {
+      "label": "Rust",
+      "file": "snippets/hero.rs",
+      "displayFile": "src/review/ask.rs",
+      "lang": "rust"
+    }
+  ],
+  "groups": [
+    {
+      "label": "Getting Started",
+      "tab": "get-started",
+      "items": [
+        {
+          "slug": "overview",
+          "file": "overview.md",
+          "title": "Overview & Installation",
+          "lang": "both"
+        }
+      ]
+    },
+    {
+      "label": "Guides",
+      "tab": "guides",
+      "items": [
+        {
+          "slug": "guides/asking-for-a-review",
+          "file": "guides/asking-for-a-review.md",
+          "title": "Asking for a Review",
+          "lang": "both"
+        },
+        {
+          "slug": "guides/store-listing",
+          "file": "guides/store-listing.md",
+          "title": "Store Listing",
+          "lang": "both"
+        }
+      ]
+    },
+    {
+      "label": "Examples",
+      "tab": "examples",
+      "items": [
+        {
+          "slug": "examples/basic",
+          "file": "examples/basic.md",
+          "title": "Rate Button",
+          "lang": "tsx"
+        }
+      ]
+    },
+    {
+      "label": "API Reference",
+      "tab": "api",
+      "items": [
+        {
+          "slug": "api/rust-and-tsx",
+          "file": "api/rust-and-tsx.md",
+          "title": "Rust & TSX API",
+          "lang": "both"
+        }
+      ]
+    }
+  ]
+}
