@@ -1,5 +1,28 @@
 # Changelog
 
+## [0.6.0] - 2026-12-28
+
+### Added
+
+- Windows: the Microsoft Store rating dialog in packaged (MSIX) apps.
+- `InAppReview::native()` in Rust.
+- `openStoreListing` in TSX works with the default backend.
+- A `fake-review-manager` Cargo feature for tests on Android.
+
+### Fixed
+
+- Android: the review flow works. It finds Google's classes and starts from the app's activity.
+- iOS and macOS: the review request runs on the main thread, and on iOS in the active window.
+- All parts of an app share one review flow and one quota.
+
+### Changed
+
+- Breaking: Android apps add Google's library themselves: `nsh-native-deps android add com.google.android.play:review:2.0.2`.
+
+### Not tested
+
+- No real store rating has been sent with this release. The store decides whether its dialog appears, and does not say if it did.
+
 ## [0.5.0] - 2026-12-27
 
 - Require NSH 0.11.1.
