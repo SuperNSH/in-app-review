@@ -26,6 +26,7 @@ function platformBackend(platform: Platform): ReviewBackend {
     storeListingUrl: async (options: StoreListingOptions) => {
       const apple = nonBlank(options.appStoreId);
       const microsoft = nonBlank(options.microsoftStoreId);
+      const play = nonBlank(options.playStorePackage);
       if (platform === "apple") {
         if (apple === undefined) throw inAppReviewError("ERR_IN_APP_REVIEW_INVALID_ARGUMENT");
         return `itms-apps://itunes.apple.com/app/id${apple}?action=write-review`;
@@ -35,9 +36,14 @@ function platformBackend(platform: Platform): ReviewBackend {
         return `ms-windows-store://pdp/?ProductId=${microsoft}`;
       }
       if (platform === "web") {
-        if (apple !== undefined) return `https://apps.apple.com/app/id${apple}`;
+        if (apple !== undefined) {
+          return `https://apps.apple.com/app/id${apple}?action=write-review`;
+        }
         if (microsoft !== undefined) {
           return `https://www.microsoft.com/store/productId/${microsoft}`;
+        }
+        if (play !== undefined) {
+          return `https://play.google.com/store/apps/details?id=${play}`;
         }
         throw inAppReviewError("ERR_IN_APP_REVIEW_INVALID_ARGUMENT");
       }
@@ -51,6 +57,7 @@ function platformBackend(platform: Platform): ReviewBackend {
 
 const appleOptions: StoreListingOptions = { appStoreId: "123456789" };
 const windowsOptions: StoreListingOptions = { microsoftStoreId: "9NBLGGH42NBS" };
+const playOptions: StoreListingOptions = { playStorePackage: "com.example.web" };
 
 test("open store listing requires the app store id on apple", async () => {
   const opener = fakeOpener();
@@ -59,6 +66,9 @@ test("open store listing requires the app store id on apple", async () => {
     code: "ERR_IN_APP_REVIEW_INVALID_ARGUMENT",
   });
   await expect(review.openStoreListing(windowsOptions)).rejects.toMatchObject({
+    code: "ERR_IN_APP_REVIEW_INVALID_ARGUMENT",
+  });
+  await expect(review.openStoreListing(playOptions)).rejects.toMatchObject({
     code: "ERR_IN_APP_REVIEW_INVALID_ARGUMENT",
   });
   expect(opener.lastOpened()).toBeUndefined();
@@ -78,6 +88,9 @@ test("open store listing requires the microsoft store id on windows", async () =
   await expect(review.openStoreListing(appleOptions)).rejects.toMatchObject({
     code: "ERR_IN_APP_REVIEW_INVALID_ARGUMENT",
   });
+  await expect(review.openStoreListing(playOptions)).rejects.toMatchObject({
+    code: "ERR_IN_APP_REVIEW_INVALID_ARGUMENT",
+  });
   expect(opener.lastOpened()).toBeUndefined();
 
   await review.openStoreListing(windowsOptions);
@@ -92,7 +105,8 @@ test("empty store ids are invalid arguments", async () => {
   const blanks: StoreListingOptions[] = [
     { appStoreId: "   " },
     { microsoftStoreId: "\t" },
-    { appStoreId: " ", microsoftStoreId: " " },
+    { playStorePackage: "\n" },
+    { appStoreId: " ", microsoftStoreId: " ", playStorePackage: " " },
   ];
   for (const options of blanks) {
     for (const review of reviews) {
@@ -118,9 +132,11 @@ test("store listing urls match the platform stores", async () => {
   expect(opener.lastOpened()).toBe("ms-windows-store://pdp/?ProductId=9NBLGGH42NBS");
 
   await opens("web").openStoreListing(appleOptions);
-  expect(opener.lastOpened()).toBe("https://apps.apple.com/app/id123456789");
+  expect(opener.lastOpened()).toBe("https://apps.apple.com/app/id123456789?action=write-review");
   await opens("web").openStoreListing(windowsOptions);
   expect(opener.lastOpened()).toBe("https://www.microsoft.com/store/productId/9NBLGGH42NBS");
+  await opens("web").openStoreListing(playOptions);
+  expect(opener.lastOpened()).toBe("https://play.google.com/store/apps/details?id=com.example.web");
 
   await opens("android").openStoreListing({});
   expect(opener.lastOpened()).toBe(

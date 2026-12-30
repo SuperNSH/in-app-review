@@ -5,11 +5,9 @@ summary: Send the user to your store page when there is no in-app prompt to show
 
 ## How it works
 
-`openStoreListing` asks the backend for a URL and gives it to the opener. The default TSX opener is the host's `openUrl`, and the default backend builds the App Store, Play or Microsoft Store URL from your ids.
+`openStoreListing` asks the backend for a URL and gives it to the opener. The default TSX opener is the host's `openUrl`, and the default backend builds the App Store, Play or Microsoft Store URL from your ids. `StoreListingOptions` takes `appStoreId` / `app_store_id`, `microsoftStoreId` / `microsoft_store_id` and, for the web Google Play listing, `playStorePackage` / `play_store_package`.
 
 If your app's `nsh.json` has a `capabilities` block, its `"openUrl"` entry must allow the listing's scheme: `https`, `itms-apps` or `ms-windows-store`. Without the block, nothing is needed.
-
-To send users somewhere else, give `InAppReview` a backend with its own URL. The Rust side takes `StoreListingOptions` with `app_store_id` and `microsoft_store_id`.
 
 ```tsx
 import { InAppReview } from "nsh-in-app-review";
@@ -19,11 +17,27 @@ export function openListing() {
 }
 ```
 
-If your app's `nsh.json` has a `capabilities` block, its `"openUrl"` entry must allow the listing's scheme: `https`, `itms-apps` or `ms-windows-store`. Without the block, nothing is needed.
+## On the web
+
+A browser has no review prompt, so on the web the store listing is the whole feature. `openStoreListing` hands an HTTPS page to `openUrl`, which opens a browser tab or window:
+
+- `appStoreId` opens `https://apps.apple.com/app/id{appStoreId}?action=write-review`, the App Store product page with Apple's write-review parameter. The App Store app acts on the parameter; elsewhere it is the product page.
+- `microsoftStoreId` opens `https://www.microsoft.com/store/productId/{microsoftStoreId}`.
+- `playStorePackage` opens `https://play.google.com/store/apps/details?id={playStorePackage}`, the Google Play listing. Google documents no link that opens the Play review form directly.
+
+When more than one is set, the first non-blank in the order above wins. With none set, the call fails with `ERR_IN_APP_REVIEW_INVALID_ARGUMENT`. Call `openStoreListing` from a click or tap handler: browsers block a `window.open` that does not follow user input, and a blocked window fails with `ERR_IN_APP_REVIEW_BACKEND`.
+
+```tsx
+const review = new InAppReview();
+
+export function openPlayListing() {
+  return review.openStoreListing({ playStorePackage: "com.example.app" });
+}
+```
 
 ## Another store
 
-To send users somewhere else, give `InAppReview` a backend with its own URL. The Rust side takes `StoreListingOptions` with `app_store_id` and `microsoft_store_id`.
+To send users somewhere else, give `InAppReview` a backend with its own URL.
 
 ```tsx
 import {

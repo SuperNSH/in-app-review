@@ -67,7 +67,7 @@ pub async fn ask(review: &InAppReview) -> Result<bool, InAppReviewError> {
 | Windows, unpackaged | None, `isAvailable` is `false` |
 | Web, Linux | None, `isAvailable` is `false` |
 
-Linux and web have no OS review prompt: no [XDG desktop portal](https://flatpak.github.io/xdg-desktop-portal/docs/api-reference.html) or Web API offers one. The store listing is built in: see [Store listing](/in-app-review/latest/docs/guides/store-listing/).
+Linux and web have no OS review prompt: no [XDG desktop portal](https://flatpak.github.io/xdg-desktop-portal/docs/api-reference.html) or Web API offers one. The store listing is built in: see [Store listing](/in-app-review/latest/docs/guides/store-listing/). On the web it opens the App Store product page with the write-review parameter (`appStoreId`), the Microsoft Store page (`microsoftStoreId`) or the Google Play listing (`playStorePackage`) through the host's `openUrl`.
 
 ## Platform setup
 

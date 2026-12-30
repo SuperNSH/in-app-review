@@ -37,6 +37,7 @@ impl ListingBackend {
         StoreListingOptions {
             app_store_id: Some("123456789".to_owned()),
             microsoft_store_id: None,
+            play_store_package: None,
         }
     }
 
@@ -44,6 +45,15 @@ impl ListingBackend {
         StoreListingOptions {
             app_store_id: None,
             microsoft_store_id: Some("9NBLGGH42NBS".to_owned()),
+            play_store_package: None,
+        }
+    }
+
+    fn play_options() -> StoreListingOptions {
+        StoreListingOptions {
+            app_store_id: None,
+            microsoft_store_id: None,
+            play_store_package: Some("com.example.web".to_owned()),
         }
     }
 }
@@ -67,10 +77,17 @@ impl Backend for ListingBackend {
                 .ok_or_else(|| InAppReviewError::new(ErrorKind::InvalidArgument)),
             Store::Web => {
                 if let Some(id) = non_blank(options.app_store_id.as_deref()) {
-                    return Ok(format!("https://apps.apple.com/app/id{id}"));
+                    return Ok(format!(
+                        "https://apps.apple.com/app/id{id}?action=write-review"
+                    ));
                 }
-                non_blank(options.microsoft_store_id.as_deref())
-                    .map(|id| format!("https://www.microsoft.com/store/productId/{id}"))
+                if let Some(id) = non_blank(options.microsoft_store_id.as_deref()) {
+                    return Ok(format!("https://www.microsoft.com/store/productId/{id}"));
+                }
+                non_blank(options.play_store_package.as_deref())
+                    .map(|package| {
+                        format!("https://play.google.com/store/apps/details?id={package}")
+                    })
                     .ok_or_else(|| InAppReviewError::new(ErrorKind::InvalidArgument))
             }
             Store::Android => {
@@ -100,6 +117,11 @@ fn open_store_listing_requires_app_store_id_on_apple() {
             .await
             .unwrap_err();
         assert_eq!(wrong.kind(), ErrorKind::InvalidArgument);
+        let play = review
+            .open_store_listing(&ListingBackend::play_options())
+            .await
+            .unwrap_err();
+        assert_eq!(play.kind(), ErrorKind::InvalidArgument);
         assert_eq!(opener.last_opened(), None);
 
         review
@@ -132,6 +154,11 @@ fn open_store_listing_requires_microsoft_store_id_on_windows() {
             .await
             .unwrap_err();
         assert_eq!(wrong.kind(), ErrorKind::InvalidArgument);
+        let play = review
+            .open_store_listing(&ListingBackend::play_options())
+            .await
+            .unwrap_err();
+        assert_eq!(play.kind(), ErrorKind::InvalidArgument);
         assert_eq!(opener.last_opened(), None);
 
         review
@@ -164,14 +191,22 @@ fn empty_store_ids_are_invalid_arguments() {
         StoreListingOptions {
             app_store_id: Some("   ".to_owned()),
             microsoft_store_id: None,
+            play_store_package: None,
         },
         StoreListingOptions {
             app_store_id: None,
             microsoft_store_id: Some("\t".to_owned()),
+            play_store_package: None,
+        },
+        StoreListingOptions {
+            app_store_id: None,
+            microsoft_store_id: None,
+            play_store_package: Some("\n".to_owned()),
         },
         StoreListingOptions {
             app_store_id: Some(" ".to_owned()),
             microsoft_store_id: Some(" ".to_owned()),
+            play_store_package: Some(" ".to_owned()),
         },
     ];
     run(async {
@@ -216,7 +251,7 @@ fn store_listing_urls_match_the_platform_stores() {
             .unwrap();
         assert_eq!(
             opener.last_opened().as_deref(),
-            Some("https://apps.apple.com/app/id123456789")
+            Some("https://apps.apple.com/app/id123456789?action=write-review")
         );
         opens(Store::Web)
             .open_store_listing(&ListingBackend::windows_options())
@@ -225,6 +260,14 @@ fn store_listing_urls_match_the_platform_stores() {
         assert_eq!(
             opener.last_opened().as_deref(),
             Some("https://www.microsoft.com/store/productId/9NBLGGH42NBS")
+        );
+        opens(Store::Web)
+            .open_store_listing(&ListingBackend::play_options())
+            .await
+            .unwrap();
+        assert_eq!(
+            opener.last_opened().as_deref(),
+            Some("https://play.google.com/store/apps/details?id=com.example.web")
         );
 
         opens(Store::Android)
@@ -289,6 +332,7 @@ fn the_real_apple_bridge_builds_the_listing_url() {
     let blank = |app_store_id: Option<&str>| NativeStoreListingOptions {
         app_store_id: app_store_id.map(str::to_owned),
         microsoft_store_id: None,
+        play_store_package: None,
     };
 
     let missing = run(NativeInAppReview::open_store_listing(native.clone(), None)).unwrap_err();
