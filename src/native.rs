@@ -13,6 +13,7 @@ use crate::{
 pub struct NativeStoreListingOptions {
     pub app_store_id: Option<String>,
     pub microsoft_store_id: Option<String>,
+    pub play_store_package: Option<String>,
 }
 
 #[class]
@@ -88,6 +89,7 @@ fn listing_options(options: Option<NativeStoreListingOptions>) -> StoreListingOp
     StoreListingOptions {
         app_store_id: options.app_store_id,
         microsoft_store_id: options.microsoft_store_id,
+        play_store_package: options.play_store_package,
     }
 }
 

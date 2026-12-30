@@ -116,7 +116,7 @@ The default TSX backend is the platform review flow and store listing. `memoryBa
 | Windows, packaged | `Windows.Services.Store` `StoreContext.RequestRateAndReviewAppAsync` | Microsoft Store listing; needs `microsoft_store_id` |
 | Windows, unpackaged | none; `is_available` is false | the same listing |
 | Linux | none; `is_available` is false | none; `ERR_IN_APP_REVIEW_NOT_AVAILABLE` |
-| Web | none; `is_available` is false | Apple or Microsoft store page through the embedding's opener |
+| Web | none; `is_available` is false | Apple, Microsoft or Google Play store page through the embedding's opener; needs `app_store_id`, `microsoft_store_id` or `play_store_package` |
 
 ### Android
 
@@ -134,6 +134,8 @@ Without it, or without a Play Store, `isAvailable` answers `false`. Play shows t
 The dialog needs a packaged app (`nsh package --target windows --format msix`). It answers `true` when the user submits, `ERR_IN_APP_REVIEW_CANCELLED` when they close it, and `ERR_IN_APP_REVIEW_BACKEND` when the Store reports an error; Microsoft does not support it in an [elevated app](https://learn.microsoft.com/en-us/uwp/api/windows.services.store.storecontext.requestrateandreviewappasync). Unpackaged apps have no dialog: open the store listing instead.
 
 Linux and web have no OS review prompt: no [XDG desktop portal](https://flatpak.github.io/xdg-desktop-portal/docs/api-reference.html) or Web API offers one.
+
+On web, `open_store_listing` / `openStoreListing` builds an HTTPS page for the host's `openUrl`: `https://apps.apple.com/app/id{app_store_id}?action=write-review` (the App Store product page with Apple's write-review parameter, which only the App Store app acts on), `https://www.microsoft.com/store/productId/{microsoft_store_id}`, or `https://play.google.com/store/apps/details?id={play_store_package}`. The first non-blank id in that order wins, and none set is `ERR_IN_APP_REVIEW_INVALID_ARGUMENT`. Call it from a click or tap handler: browsers block a `window.open` that does not follow user input, and a blocked window fails with `ERR_IN_APP_REVIEW_BACKEND`.
 
 Limits:
 

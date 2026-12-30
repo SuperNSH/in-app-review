@@ -6,7 +6,7 @@ summary: Public exports of nsh-in-app-review in both languages.
 ## Rust exports (`nsh_in_app_review`)
 
 - **Service:** `InAppReview` with `new(backend, opener)`, `with_quota(backend, opener, quota)`, `is_available`, `request_review` and `open_store_listing(&options)`.
-- **Options:** `StoreListingOptions` with `app_store_id` and `microsoft_store_id`.
+- **Options:** `StoreListingOptions` with `app_store_id`, `microsoft_store_id` and `play_store_package`.
 - **Traits:** `Backend` (`is_available`, `start_review`, `store_listing_url`), `UrlOpener` (`open_url`), `QuotaTracker` (`can_request`, `record`, `unrecord`).
 - **Types:** `BackendFuture`, `ReviewDone`.
 - **Quota:** `MemoryQuotaTracker` with `new`, `with_clock` and `now`.

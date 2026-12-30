@@ -12,7 +12,7 @@ mod linux;
 ))]
 mod outcome;
 mod unsupported;
-#[cfg(target_arch = "wasm32")]
+#[cfg(any(target_arch = "wasm32", test))]
 mod web;
 #[cfg(target_os = "windows")]
 mod windows;
